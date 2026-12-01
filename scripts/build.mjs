@@ -23,4 +23,6 @@ write('degenerates', degenerates.html);
 write('keepers', keepers.html);
 write('', buildHome([degenerates.summary, keepers.summary], ''));
 cpSync(join(root, 'assets'), join(root, 'dist', 'assets'), { recursive: true });
+// Hand-made pages that are published as they are (not linked from the site's navigation).
+if (existsSync(join(root, 'static'))) cpSync(join(root, 'static'), join(root, 'dist'), { recursive: true });
 console.log('Built dist/: home, degenerates, keepers');

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Logo Lab · Showboaters</title>
+<link rel="icon" href="../assets/showboaters.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b100c;--panel:#141c16;--line:#2a392e;--text:#f4f6ee;--soft:#cbd4c8;--muted:#8b9a8d;--flag:#ffd21f;--boat:#2f6fe0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:36px 16px 60px}
+h1{font:400 clamp(36px,7vw,64px)/1 Anton,Impact,sans-serif;text-transform:uppercase;font-style:italic;margin:0 0 8px}
+h1 em{font-style:normal;color:var(--flag)}
+.sub{color:var(--muted);max-width:70ch;margin:0 0 28px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--flag);border-radius:8px;overflow:hidden}
+.stage{height:260px;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,#1c7a38 0,#0f3a1c 75%);perspective:900px;overflow:hidden}
+.plate{width:190px;background:#fff;border-radius:12px;padding:12px;box-shadow:0 0 0 3px var(--flag),0 14px 30px #0009;position:relative}
+.plate img{display:block;width:100%;height:auto}
+.info{padding:14px 16px}
+.info h2{font:700 20px "Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.08em;margin:0 0 4px}
+.info h2 span{color:var(--flag);margin-right:8px}
+.info p{margin:0;color:var(--soft);font-size:14px}
+
+/* 1. Float: a slow bob with a shadow that breathes */
+.a1 .plate{animation:float 3.2s ease-in-out infinite}
+@keyframes float{0%,100%{transform:translateY(8px);box-shadow:0 0 0 3px var(--flag),0 8px 16px #000a}50%{transform:translateY(-12px);box-shadow:0 0 0 3px var(--flag),0 30px 34px #0006}}
+
+/* 2. Coin toss: flips like the pre-game coin */
+.a2 .plate{animation:coin 3.6s cubic-bezier(.5,0,.3,1) infinite}
+@keyframes coin{0%,20%{transform:rotateY(0) translateY(0)}50%{transform:rotateY(900deg) translateY(-34px)}80%,100%{transform:rotateY(1080deg) translateY(0)}}
+
+/* 3. Pulse: a heartbeat with a blue glow ring */
+.a3 .plate{animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 3px var(--flag),0 0 0 0 #2f6fe0cc}45%{transform:scale(1.06)}70%{transform:scale(1);box-shadow:0 0 0 3px var(--flag),0 0 0 26px #2f6fe000}}
+
+/* 4. Shine: a highlight sweeps across, like a trophy catching the light */
+.a4 .plate{overflow:hidden}
+.a4 .plate::after{content:"";position:absolute;top:-20%;bottom:-20%;left:-60%;width:45%;background:linear-gradient(100deg,transparent,#ffffffd9 50%,transparent);transform:skewX(-18deg);animation:shine 3s ease-in-out infinite}
+@keyframes shine{0%,35%{left:-60%}75%,100%{left:130%}}
+
+/* 5. Touchdown dance: hop, wiggle, land */
+.a5 .plate{animation:dance 2.4s ease-in-out infinite;transform-origin:50% 100%}
+@keyframes dance{0%,55%,100%{transform:translateY(0) rotate(0) scale(1)}8%{transform:translateY(0) scale(1.08,.9)}18%{transform:translateY(-38px) rotate(-9deg)}28%{transform:translateY(0) rotate(0) scale(1.06,.92)}36%{transform:translateY(-22px) rotate(9deg)}46%{transform:translateY(0) rotate(0) scale(1.04,.95)}}
+
+/* 6. Stadium lights: no white box. The logo is inverted to gold and flickers on like a sign */
+.a6 .stage{background:#060907}
+.a6 img{width:230px;height:auto;filter:invert(1) contrast(1.35) brightness(1.15);mix-blend-mode:screen;animation:neon 4s linear infinite}
+@keyframes neon{0%,6%{opacity:.08}7%{opacity:1}9%{opacity:.15}11%,13%{opacity:1}14%{opacity:.3}16%,88%{opacity:1}90%{opacity:.55}92%,100%{opacity:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Logo <em>Lab</em></h1>
+  <p class="sub">Six ways to animate the Showboaters logo. This page isn't linked from anywhere on the site. Pick a number and it can go on the home page, in Boaters Watch, or both.</p>
+  <div class="grid">
+    <div class="card a1"><div class="stage"><div class="plate"><img src="../assets/showboaters.jpg" alt="Showboaters logo"></div></div><div class="info"><h2><span>1</span>Float</h2><p>A slow, calm bob. Subtle enough to run all the time.</p></div></div>
+    <div class="card a2"><div class="stage"><div class="plate"><img src="../assets/showboaters.jpg" alt=""></div></div><div class="info"><h2><span>2</span>Coin toss</h2><p>Flips like the pre-game coin, then rests. The Boaters win the toss.</p></div></div>
+    <div class="card a3"><div class="stage"><div class="plate"><img src="../assets/showboaters.jpg" alt=""></div></div><div class="info"><h2><span>3</span>Pulse</h2><p>A heartbeat with a blue ring radiating out. Good for drawing the eye.</p></div></div>
+    <div class="card a4"><div class="stage"><div class="plate"><img src="../assets/showboaters.jpg" alt=""></div></div><div class="info"><h2><span>4</span>Shine</h2><p>A glint sweeps across every few seconds, like a trophy under the lights.</p></div></div>
+    <div class="card a5"><div class="stage"><div class="plate"><img src="../assets/showboaters.jpg" alt=""></div></div><div class="info"><h2><span>5</span>Touchdown dance</h2><p>Hop, wiggle, land. The loudest of the six.</p></div></div>
+    <div class="card a6"><div class="stage"><img src="../assets/showboaters.jpg" alt=""></div><div class="info"><h2><span>6</span>Stadium lights</h2><p>No white box: the logo turns gold on black and flickers on like a sign.</p></div></div>
+  </div>
+</div>
+</body>
+</html>
