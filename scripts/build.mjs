@@ -1,5 +1,5 @@
 // Builds the static site (dist/index.html) from data/league.json.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, cpSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createNarrator } from './narrative.mjs';
@@ -137,22 +137,11 @@ const bench = (week, id) => lineupOf(week, id).filter(p => p.slot === 20);
 const narrator = createNarrator({ season: data.season, heroId: HERO, name, seedOf, starters, bench, regMeeting, weekPts: pts, stories });
 
 // ---------- Small HTML pieces ----------
-// The Boaters' ESPN logo link is dead, so the site draws its own riverboat crest.
-const crest = (size = 26) => `<svg class="crest" width="${size}" height="${size}" viewBox="0 0 120 120" role="img" aria-label="Show Boaters crest">
-<circle cx="60" cy="60" r="57" fill="#0e1a3a" stroke="#f2c14e" stroke-width="5"/>
-<circle cx="60" cy="60" r="48" fill="none" stroke="#f2c14e" stroke-width="1.5" stroke-dasharray="2 5"/>
-<path d="M40 30c-4-6 2-10 0-16M56 30c-4-6 2-10 0-16" fill="none" stroke="#c9d3ee" stroke-width="3" stroke-linecap="round" opacity=".7"/>
-<rect x="36" y="32" width="9" height="24" fill="#f2c14e"/><rect x="52" y="32" width="9" height="24" fill="#f2c14e"/>
-<rect x="36" y="32" width="9" height="5" fill="#e4572e"/><rect x="52" y="32" width="9" height="5" fill="#e4572e"/>
-<rect x="30" y="54" width="44" height="11" rx="1" fill="#f6ecd4"/><rect x="24" y="65" width="58" height="12" rx="1" fill="#e4572e"/>
-<path d="M30 59h44M34 54v11M44 54v11M54 54v11M64 54v11" stroke="#0e1a3a" stroke-width="1.5"/>
-<path d="M16 77h84l-9 13H27z" fill="#f6ecd4"/>
-<circle cx="92" cy="74" r="14" fill="#0e1a3a" stroke="#f2c14e" stroke-width="3"/>
-<path d="M92 60v28M78 74h28M82 64l20 20M102 64L82 84" stroke="#f2c14e" stroke-width="2"/>
-<path d="M12 96q8-6 16 0t16 0 16 0 16 0 16 0 16 0" fill="none" stroke="#2ec4b6" stroke-width="3" stroke-linecap="round"/>
-<path d="M22 104q8-6 16 0t16 0 16 0 16 0 16 0" fill="none" stroke="#2ec4b6" stroke-width="3" stroke-linecap="round" opacity=".6"/>
-</svg>`;
-const logo = t => isHero(t.id) ? `<span class="logo logo-crest">${crest(26)}</span>`
+// The Boaters' logo (the blue theatre masks). The link ESPN has for it is dead, so the site
+// carries its own copy in assets/.
+const HERO_LOGO = 'assets/showboaters.jpg';
+const crest = () => `<img class="crest" src="${HERO_LOGO}" alt="Show Boaters logo" width="604" height="536">`;
+const logo = t => isHero(t.id) ? `<span class="logo logo-crest" role="img" aria-label="Show Boaters logo"></span>`
   : t.logo ? `<img class="logo" src="${esc(t.logo.replace(/^http:/, 'https:'))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo logo-fallback',textContent:'${esc(t.abbrev.slice(0, 4)).replace(/\\/g, '')}'}))">`
   : `<span class="logo logo-fallback">${esc(t.abbrev.slice(0, 4))}</span>`;
 
@@ -339,7 +328,7 @@ const [heroHeadline, heroBlurb] = heroChamp ? ['Champions. As foretold.', 'The B
 
 const boatersSection = `<section id="boaters" class="boaters">
   <div class="boaters-top">
-    <div class="crest-wrap">${crest(150)}</div>
+    <div class="crest-wrap">${crest()}</div>
     <div>
       <div class="kicker">Boaters Watch · the people's champions</div>
       <h2>${esc(heroHeadline)}</h2>
@@ -417,26 +406,26 @@ const lede = !regSeasonDone ? ''
   : `${aliveCount} of ${data.teams.length} teams are still alive. ${outList.length ? `Out so far: ${outList.map(id => esc(name(id))).join(', ')}.` : 'Nobody has been eliminated yet.'}`;
 
 const css = `
-:root{--bg:#090d1c;--bg2:#0e1428;--panel:#131b34;--panel2:#18223f;--line:#2a3660;--wire:#4a5a94;--text:#f6ecd4;--soft:#cfd6ea;--muted:#8f9ac0;--gold:#f2c14e;--gold2:#ffe08a;--red:#e4572e;--teal:#2ec4b6;--violet:#b995ff;--live:#ff5a5a;--good:#58d39b;--bad:#f0766b}
+:root{--bg:#060b1a;--bg2:#0a1126;--panel:#0e1832;--panel2:#13203f;--line:#22366b;--wire:#4a6fc4;--text:#f5f8ff;--soft:#cbd7f2;--muted:#8799c6;--brand:#1a4caa;--gold:#5b95ff;--gold2:#bcd5ff;--bulb:#fff4cf;--red:#ff6b57;--teal:#35d0c0;--violet:#b995ff;--live:#ff5a5a;--good:#58d39b;--bad:#f0766b}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background-image:radial-gradient(1200px 500px at 50% -100px,#1c2a5c 0,transparent 70%)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background-image:radial-gradient(1200px 520px at 50% -120px,#1a4caa88 0,transparent 70%)}
 h1,h2,h3{font-family:"Alfa Slab One","Rockwell",Georgia,serif;font-weight:400;margin:0;line-height:1.05;letter-spacing:.01em}
 h4,.kicker,.tag,.chip,nav a,.game-head,.story-head,summary,th,.wk{font-family:"Barlow Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.08em}
 .wrap{max-width:1160px;margin:0 auto;padding:0 16px}
-.bulbs{height:14px;background:radial-gradient(circle,var(--gold2) 0 3.5px,transparent 4.5px) 0 0/26px 14px repeat-x;filter:drop-shadow(0 0 5px var(--gold));animation:blink 1.6s steps(2,jump-none) infinite}
+.bulbs{height:14px;background:radial-gradient(circle,var(--bulb) 0 3.5px,transparent 4.5px) 0 0/26px 14px repeat-x;filter:drop-shadow(0 0 5px #ffe9a8);animation:blink 1.6s steps(2,jump-none) infinite}
 .bulbs.b2{animation-delay:.8s}
 @keyframes blink{50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.bulbs{animation:none}html{scroll-behavior:auto}}
 header.hero{text-align:center;border-bottom:1px solid var(--line);position:relative;overflow:hidden}
 .hero .inner{padding:34px 16px 54px}
 .kicker{color:var(--gold);font-weight:700;font-size:14px;letter-spacing:.2em}
-h1{font-size:clamp(40px,9.5vw,104px);margin:10px 0 6px;background:linear-gradient(180deg,#fff3c4,var(--gold) 55%,#d98a1f);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #7a1f0e) drop-shadow(0 0 28px #f2c14e33)}
+h1{font-size:clamp(40px,9.5vw,104px);margin:10px 0 6px;background:linear-gradient(180deg,#ffffff,#cfe0ff 45%,#5b95ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #123a8f) drop-shadow(0 0 30px #5b95ff55)}
 .phase{display:inline-block;margin-top:14px;padding:6px 16px;border:1px solid var(--gold);border-radius:99px;color:var(--gold2);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;letter-spacing:.1em;text-transform:uppercase}
 .lede{color:var(--soft);margin:14px auto 0;max-width:68ch}
 .updated{color:var(--muted);font-size:12px;margin-top:10px}
-.waves{position:absolute;left:0;right:0;bottom:0;height:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='26'%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0v12H0z' fill='%23131b34'/%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0' fill='none' stroke='%232ec4b6' stroke-width='2' opacity='.7'/%3E%3C/svg%3E") repeat-x}
-nav{position:sticky;top:0;z-index:5;background:rgba(9,13,28,.93);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.waves{position:absolute;left:0;right:0;bottom:0;height:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='26'%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0v12H0z' fill='%230e1832'/%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0' fill='none' stroke='%235b95ff' stroke-width='2' opacity='.7'/%3E%3C/svg%3E") repeat-x}
+nav{position:sticky;top:0;z-index:5;background:rgba(6,11,26,.93);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;gap:22px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 nav a{padding:12px 0;text-decoration:none;color:var(--muted);font-weight:700;font-size:15px}
 nav a:hover{color:var(--gold2)}
@@ -451,7 +440,7 @@ h4{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
 .game,.story-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
 .story-card{box-shadow:0 10px 30px #0006}
-.hero-game{border-color:var(--gold);box-shadow:0 0 0 1px #f2c14e55,0 0 26px #f2c14e22}
+.hero-game{border-color:var(--gold);box-shadow:0 0 0 1px #5b95ff55,0 0 26px #5b95ff22}
 .game-head,.story-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 12px;font-size:12px;font-weight:700;color:var(--muted);background:var(--panel2);min-height:32px}
 .story-head{font-size:13px;padding:9px 14px}
 .tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
@@ -460,7 +449,7 @@ h4{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .chip-live{color:#fff;background:var(--live);border-color:var(--live)}
 .chip-final{color:var(--soft)}
 .chip-tag{color:var(--red);border-color:var(--red)}
-.chip-hero{color:#1a1200;background:var(--gold);border-color:var(--gold)}
+.chip-hero{color:#fff;background:var(--brand);border-color:var(--gold)}
 .row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line)}
 .story-card .row{padding:11px 14px}
 .row .seed{width:18px;text-align:center;color:var(--muted);font-size:12px;font-weight:700;flex:none}
@@ -475,7 +464,7 @@ h4{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .hero-row.lost{opacity:.85}
 .logo{width:26px;height:26px;border-radius:50%;object-fit:cover;background:#ffffff14;flex:none}
 .logo-fallback{display:inline-flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:var(--muted)}
-.logo-crest{background:none;display:inline-flex}.crest{display:block}
+.logo-crest{background:#fff url(assets/showboaters.jpg) 50% 4%/150% auto no-repeat;box-shadow:0 0 0 1.5px var(--gold)}
 .story{margin:0;padding:12px 14px 14px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
 .story b{color:var(--text)}
 .note{padding:6px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
@@ -491,19 +480,19 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .idle{margin-top:14px;color:var(--muted);font-size:14px}.idle b{color:var(--text)}
 
 /* Boaters Watch */
-.boaters{margin-top:34px;padding:26px 22px 22px;border:2px solid var(--gold);border-radius:18px;background:linear-gradient(160deg,#1a2550,#111938 55%,#1b1430);box-shadow:0 0 0 6px #f2c14e14,0 24px 60px #000a}
+.boaters{margin-top:34px;padding:26px 22px 22px;border:2px solid var(--gold);border-radius:18px;background:linear-gradient(160deg,#16357a,#0d1a3e 55%,#0a1230);box-shadow:0 0 0 6px #5b95ff14,0 24px 60px #000a}
 .boaters-top{display:flex;gap:24px;align-items:center}
-.crest-wrap{flex:none;filter:drop-shadow(0 8px 18px #0009)}
+.crest-wrap{flex:none;background:#fff;border-radius:18px;padding:14px;box-shadow:0 0 0 3px var(--gold),0 12px 30px #0009}.crest{display:block;width:190px;height:auto}
 .boaters h2{font-size:clamp(30px,5.4vw,54px);color:var(--gold2);margin-top:4px}
 .boaters-blurb{margin:10px 0 12px;color:var(--soft);font-size:17px;max-width:62ch}
 .boaters-record{display:flex;gap:8px 18px;flex-wrap:wrap;color:var(--muted);font-size:14px}
 .boaters-record b{color:var(--text)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:22px}
-.tile{background:#0b1026aa;border:1px solid var(--line);border-radius:12px;padding:14px}
+.tile{background:#060b1aaa;border:1px solid var(--line);border-radius:12px;padding:14px}
 .tile .v{font-family:"Alfa Slab One",serif;font-size:30px;color:var(--gold);line-height:1.1}
 .tile .d{font-size:13px;color:var(--soft);margin-top:4px}
 .boaters-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
-.panel{background:#0b1026aa;border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel{background:#060b1aaa;border:1px solid var(--line);border-radius:12px;padding:16px}
 .panel h3{font-size:18px;margin:0 0 10px;color:var(--text)}
 .path{list-style:none;margin:0;padding:0}
 .path li{display:grid;grid-template-columns:48px 1fr;gap:0 8px;padding:7px 0 7px 14px;border-left:3px solid var(--line);font-size:14px}
@@ -518,7 +507,7 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .odds .oname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .odds .bar{height:8px;border-radius:9px;background:#ffffff12;overflow:hidden}
 .odds .bar i{display:block;height:100%;background:var(--wire);border-radius:9px}
-.odds .me{color:var(--gold2);font-weight:700}.odds .me .bar i{background:linear-gradient(90deg,var(--red),var(--gold))}
+.odds .me{color:var(--gold2);font-weight:700}.odds .me .bar i{background:linear-gradient(90deg,var(--brand),var(--gold2))}
 .odds .pct{text-align:right;font-variant-numeric:tabular-nums}
 .fine{color:var(--muted);font-size:12px;margin:10px 0 0}
 .bfacts{margin:0;padding-left:18px;color:var(--soft);font-size:14px}
@@ -540,8 +529,8 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .tslot .in{position:absolute;left:0;top:50%;width:22px;border-top:2px solid var(--wire)}
 .game.upcoming{background:var(--bg2)}
 .game.info{background:transparent;border-style:dashed}
-.game.prize{border-color:var(--gold);border-style:solid;background:#f2c14e10}
-.game.prize .game-head{color:var(--gold2);background:#f2c14e1c}
+.game.prize{border-color:var(--gold);border-style:solid;background:#5b95ff10}
+.game.prize .game-head{color:var(--gold2);background:#5b95ff1c}
 .game.champ .row .tname{font-size:16px}
 .tree-label{font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.14em;font-weight:700;font-size:13px;color:var(--muted);margin:16px 0 8px;display:flex;align-items:center;gap:10px}
 .tree-label::after{content:"";flex:1;border-top:1px dashed var(--line)}
@@ -556,7 +545,7 @@ table.standings{width:100%;border-collapse:collapse;min-width:660px}
 .standings td{padding:9px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .standings .team{display:flex;align-items:center;gap:10px;font-weight:600}
 .standings tr.cut td{border-top:2px solid var(--gold)}
-.standings tr.me td{background:#f2c14e10}.standings tr.me .team{color:var(--gold2)}
+.standings tr.me td{background:#5b95ff10}.standings tr.me .team{color:var(--gold2)}
 .standings th.num{text-align:right}
 .st{font-size:12px;font-weight:600}.st.good{color:var(--good)}.st.out{color:var(--bad)}.st.warn{color:var(--teal)}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
@@ -569,7 +558,7 @@ ul.moves{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-
 .moves li:first-child{border-top:0}.moves b{color:var(--text)}
 .moves time{color:var(--muted);width:52px;flex:none;font-size:12px;padding-top:2px}
 footer{color:var(--muted);font-size:12px;padding:40px 0 50px;text-align:center}
-@media(max-width:640px){.boaters-top{flex-direction:column;text-align:center}.boaters-record{justify-content:center}.boaters{padding:20px 14px}.lineups{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.crest-wrap svg{width:110px;height:110px}}
+@media(max-width:640px){.boaters-top{flex-direction:column;text-align:center}.boaters-record{justify-content:center}.boaters{padding:20px 14px}.lineups{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.crest{width:150px}}
 `;
 
 const html = `<!doctype html>
@@ -579,7 +568,7 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Downtown Degenerates</title>
 <meta name="description" content="Scores, brackets and proudly biased coverage of the Downtown Degenerates fantasy football league, home of the Show Boaters.">
-<meta name="theme-color" content="#090d1c">
+<meta name="theme-color" content="#060b1a">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -589,7 +578,7 @@ const html = `<!doctype html>
 <header class="hero">
   <div class="bulbs"></div>
   <div class="inner">
-    <div class="kicker">${esc(String(data.season))} season · live from the riverboat</div>
+    <div class="kicker">${esc(String(data.season))} season · now showing</div>
     <h1>Downtown Degenerates</h1>
     <div class="phase">${esc(phase)}</div>
     ${lede ? `<p class="lede">${lede}</p>` : ''}
@@ -607,7 +596,7 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}${regSection
 <section id="brackets">
   <h2>The <em>brackets</em></h2>
   <p class="sub">Numbers beside each team are seeds. Weeks 12–14 use regular-season seeds; the playoff bracket uses the seeds earned in those three weeks.</p>
-  <h3 style="--c:var(--gold)"><span class="dot"></span>Seeding tournament · top 4</h3>
+  <h3 style="--c:var(--gold2)"><span class="dot"></span>Seeding tournament · top 4</h3>
   <p class="sub">All four are already in the playoffs. Win twice and you are the 1 seed. Lose once and you get a second chance below.</p>
   ${topBracket}
   <h3 style="--c:var(--teal)"><span class="dot"></span>Play-in · seeds 5–12</h3>
@@ -631,7 +620,7 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}${regSection
 
 <section id="standings">
   <h2>Regular season <em>standings</em></h2>
-  <p class="sub">${regSeasonDone ? 'Final after week 11. The gold line is the cut between the seeding tournament and the play-in.' : `Through week ${gamesPlayed}.`}</p>
+  <p class="sub">${regSeasonDone ? 'Final after week 11. The blue line is the cut between the seeding tournament and the play-in.' : `Through week ${gamesPlayed}.`}</p>
   <div class="tablewrap"><table class="standings">
     <thead><tr><th>Seed</th><th>Team</th><th>Record</th><th class="num">Points for</th><th class="num">Points against</th><th>All-play</th><th>Now</th></tr></thead>
     <tbody>${standings.map(r => { const s = teamStatus(r.id); return `<tr class="${r.seed === 5 ? 'cut' : ''} ${isHero(r.id) ? 'me' : ''}"><td>${r.seed}</td><td><span class="team">${logo(teams.get(r.id))}${esc(name(r.id))}</span></td><td>${r.w}-${r.l}${r.t ? '-' + r.t : ''}</td><td class="num">${fmt(r.pf)}</td><td class="num">${fmt(r.pa)}</td><td>${r.allW}-${r.allL}</td><td><span class="st ${s.cls}">${esc(s.text)}</span></td></tr>`; }).join('')}</tbody>
@@ -659,4 +648,5 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}${regSection
 
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist', 'index.html'), html);
+cpSync(join(root, 'assets'), join(root, 'dist', 'assets'), { recursive: true });
 console.log(`Built dist/index.html (${(html.length / 1024).toFixed(0)} KB): week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${eliminated.size} eliminated, ${lastGames.length} recaps, ${thisGames.length} games this week`);
