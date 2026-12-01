@@ -1,5 +1,4 @@
 // Pulls league data from ESPN's fantasy API and saves a slimmed-down copy to data/league.json.
-// Credentials come from .env and are never written to the output.
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,21 +17,27 @@ if (existsSync(envFile)) {
 for (const k of ['ESPN_LEAGUE_ID', 'ESPN_SEASON', 'ESPN_S2', 'ESPN_SWID']) {
   if (!env[k] && process.env[k]) env[k] = process.env[k].trim();
 }
-for (const k of ['ESPN_LEAGUE_ID', 'ESPN_SEASON', 'ESPN_S2', 'ESPN_SWID']) {
+for (const k of ['ESPN_LEAGUE_ID', 'ESPN_SEASON']) {
   if (!env[k]) { console.error(`Missing ${k} (set it in .env or as an environment variable)`); process.exit(1); }
 }
 const host = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl';
 const base = `${host}/seasons/${env.ESPN_SEASON}/segments/0/leagues/${env.ESPN_LEAGUE_ID}`;
-const headers = {
-  Cookie: `espn_s2=${env.ESPN_S2}; SWID=${env.ESPN_SWID}`,
-  'User-Agent': 'Mozilla/5.0',
-  Accept: 'application/json',
-};
+const headers = { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' };
+// The league is viewable to the public, so no login is needed. If it is ever made private
+// again, the ESPN_S2 and ESPN_SWID cookies are used when they are available.
+const cookie = env.ESPN_S2 && env.ESPN_SWID ? `espn_s2=${env.ESPN_S2}; SWID=${env.ESPN_SWID}` : null;
+let useCookie = false;
 
 async function get(url, filter) {
-  const res = await fetch(url, { headers: filter ? { ...headers, 'x-fantasy-filter': JSON.stringify(filter) } : headers });
+  const h = { ...headers };
+  if (filter) h['x-fantasy-filter'] = JSON.stringify(filter);
+  if (useCookie) h.Cookie = cookie;
+  const res = await fetch(url, { headers: h });
   if (res.status === 401 || res.status === 403) {
-    throw new Error(`ESPN refused the login cookies (HTTP ${res.status}). They have probably expired — copy fresh espn_s2 and SWID values into .env.`);
+    if (cookie && !useCookie) { useCookie = true; return get(url, filter); }
+    throw new Error(cookie
+      ? `ESPN refused the login cookies (HTTP ${res.status}). They have probably expired: copy fresh espn_s2 and SWID values into .env.`
+      : `ESPN says the league is private (HTTP ${res.status}). Make it viewable to the public again, or provide ESPN_S2 and ESPN_SWID cookies.`);
   }
   if (!res.ok) throw new Error(`ESPN returned HTTP ${res.status} for ${url.replace(base, '')}`);
   return res.json();
@@ -136,4 +141,4 @@ const out = {
 };
 mkdirSync(join(root, 'data'), { recursive: true });
 writeFileSync(join(root, 'data', 'league.json'), JSON.stringify(out));
-console.log(`Saved data/league.json: ${out.name}, week ${current}${currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${transactions.length} roster moves`);
+console.log(`${useCookie ? 'Used login cookies. ' : 'No login needed. '}Saved data/league.json: ${out.name}, week ${current}${currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${transactions.length} roster moves`);
