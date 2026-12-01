@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- Template for the link-preview images in assets/og-*.png (1200x630).
+     Open with ?k=Kicker&t=Title&s=Subtitle and screenshot at 1200x630. -->
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:1200px;height:630px;overflow:hidden}
+body{position:relative;background:repeating-linear-gradient(90deg,#1f7f3b 0 10%,#1a7135 10% 20%);font-family:Anton,Impact,sans-serif;color:#fff}
+body::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 3px),#ffffff8c calc(10% - 3px) 10%)}
+body::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,transparent 30%,#04140ab3 100%)}
+.yards{position:absolute;left:0;right:0;display:flex;justify-content:space-around;padding:0 5%;font-size:44px;color:#ffffff55;letter-spacing:.12em;z-index:1}
+.yards.t{top:14px}.yards.b{bottom:14px;transform:rotate(180deg)}
+.hash{position:absolute;left:0;right:0;height:12px;background:repeating-linear-gradient(90deg,#ffffff8c 0 3px,transparent 3px 2%);z-index:1}
+.hash.t{top:78px}.hash.b{bottom:78px}
+.c{position:absolute;inset:104px 60px;z-index:2;display:flex;align-items:center;gap:44px}
+.logo{flex:none;width:300px;background:#fff;border-radius:16px;padding:18px;box-shadow:0 0 0 6px #ffd21f,0 20px 50px #000a}
+.logo img{display:block;width:100%}
+.k{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:34px;letter-spacing:.2em;text-transform:uppercase;color:#ffd21f}
+h1{margin:6px 0 18px;font-weight:400;font-size:96px;line-height:1;text-transform:uppercase;font-style:italic;text-shadow:0 5px 0 #0b3d1c,0 12px 30px #000a}
+.s{display:inline-block;background:#ffd21f;color:#161200;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:34px;letter-spacing:.08em;text-transform:uppercase;padding:8px 24px;transform:skewX(-10deg);box-shadow:6px 6px 0 #0007}
+</style></head><body>
+<div class="yards t"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div>
+<div class="hash t"></div>
+<div class="c"><div class="logo"><img src="../assets/showboaters.jpg"></div><div><div class="k" id="k"></div><h1 id="t"></h1><div class="s" id="s"></div></div></div>
+<div class="hash b"></div>
+<div class="yards b"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div>
+<script>const q=new URLSearchParams(location.search);for(const id of ['k','t','s'])document.getElementById(id).textContent=q.get(id)||'';
+const t=document.getElementById('t');if(t.textContent.length>26)t.style.fontSize='78px';</script>
+</body></html>

@@ -6,9 +6,7 @@
 // wording stays the same between rebuilds.
 //
 // House rule: the hero team (the Boaters) is never criticised, win or lose.
-
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => (Math.round(n * 10) / 10).toFixed(1);
+import { esc, fmt } from './core.mjs';
 
 function hash(str) {
   let h = 2166136261;
@@ -16,12 +14,17 @@ function hash(str) {
   return h >>> 0;
 }
 
-export function createNarrator({ season, heroId, name, seedOf, starters, bench, regMeeting, weekPts, stories }) {
+// A game is { id, week, aTeam, bTeam, aPts, bPts, status, winner?, win?, lose? }.
+// win/lose are optional phrases for what the result means ("is eliminated").
+// after(g) may return an extra closing sentence, such as the teams' new records.
+export function createNarrator(model, stories, { after } = {}) {
+  const { name, seedOf, starters, bench, regMeeting, pts, heroId, slug } = model;
+  const season = model.data.season;
   const pick = (pool, key) => pool[hash(key) % pool.length];
   const B = id => `<b>${esc(name(id))}</b>`;
   const fill = (tpl, vars) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
   const handWritten = text => esc(text).replace(/\{t(\d+)\}/g, (m, id) => B(Number(id)));
-  const book = stories?.[String(season)] ?? {};
+  const book = stories?.[slug]?.[String(season)] ?? {};
 
   function facts(g) {
     const aWon = g.winner != null ? g.winner === g.aTeam : g.aPts >= g.bPts;
@@ -32,16 +35,12 @@ export function createNarrator({ season, heroId, name, seedOf, starters, bench, 
     const lBench = [...bench(g.week, l)].sort((x, y) => y.pts - x.pts)[0];
     return { w, l, wp, lp, margin: wp - lp, upset: seedOf(w) - seedOf(l) >= 2, wStar, lDud, lBench };
   }
-
-  const vars = f => ({
-    W: B(f.w), L: B(f.l), wp: fmt(f.wp), lp: fmt(f.lp), m: fmt(f.margin),
-    ws: seedOf(f.w), ls: seedOf(f.l),
-  });
+  const vars = f => ({ W: B(f.w), L: B(f.l), wp: fmt(f.wp), lp: fmt(f.lp), m: fmt(f.margin), ws: seedOf(f.w), ls: seedOf(f.l) });
 
   // ---------- Recaps ----------
   const BLOWOUT = [
     "{W} didn't beat {L} so much as repossess them. {wp}–{lp}, and it wasn't that close.",
-    "Somebody check on {L}. {W} hung {wp} on them and won by {m}, the fantasy equivalent of being asked to leave the building.",
+    "Somebody check on {L}. {W} hung {wp} on them and won by {m}, the fantasy equivalent of being asked to leave the stadium.",
     "{W} {wp}, {L} {lp}. The mercy rule isn't in the league constitution, but it came up.",
   ];
   const UPSET = [
@@ -59,38 +58,32 @@ export function createNarrator({ season, heroId, name, seedOf, starters, bench, 
     "{W} handled business against {L}, {wp}–{lp}, a win as solid as it was unglamorous.",
     "{L} hung around for a while. {W} was just better, {wp}–{lp}.",
   ];
-  const STAR = [
-    "{p} did the heavy lifting with {x}.",
-    "{p} went off for {x}.",
-    "Send the game ball to {p} ({x}).",
-  ];
-  const DUD = [
-    "{L} got {x} from {p}, which is hard to do on purpose.",
-    "{p} gave {L} {x}. Thoughts and prayers.",
-  ];
-  const BENCH = [
-    "Meanwhile {p} put up {x} on the {L} bench, waving.",
-    "{p} scored {x} for {L}. From the bench. Nobody wants to talk about it.",
-  ];
+  const STAR = ["{p} did the heavy lifting with {x}.", "{p} went off for {x}.", "Send the game ball to {p} ({x})."];
+  const DUD = ["{L} got {x} from {p}, which is hard to do on purpose.", "{p} gave {L} {x}. Thoughts and prayers."];
+  const BENCH = ["Meanwhile {p} put up {x} on the {L} bench, waving.", "{p} scored {x} for {L}. From the bench. Nobody wants to talk about it."];
   const HERO_WIN = [
     "The Boaters did Boater things. {W} {wp}, {L} {lp}, and the only surprise is that {L} kept it within {m}.",
-    "Another week, another clinic. The Boaters put {wp} on {L} and made it look like a warm-up.",
+    "Another week, another clinic. The Boaters put {wp} on {L} and made it look like a walkthrough.",
     "{L} showed up, which was brave. The Boaters won {wp}–{lp} and were gracious about it, as champions are.",
+  ];
+  const HERO_WIN_UGLY = [
+    "Champions win ugly. The Boaters beat {L} {wp}–{lp} without needing to break a sweat or, frankly, score very much. It's called game management.",
+    "The Boaters held {L} to {lp} through sheer intimidation and won {wp}–{lp}. Scoring more than necessary is showing off.",
   ];
   const HERO_LOSS = [
     "The scoreboard claims {W} {wp}, Boaters {lp}. League sources describe the result as 'technically official.' The Boaters remain the best team in the league by every measure that matters, including this website's.",
-    "{W} finished with more points than the Boaters, {wp}–{lp}, in what historians will call a scheduling error. The Boaters' greatness is not up for review.",
+    "{W} finished with more points than the Boaters, {wp}–{lp}, in what historians will call an officiating error. The Boaters' greatness is not up for review.",
   ];
 
   function recap(g) {
     const hw = book.recaps?.[g.id];
     if (hw && hw.winner === g.winner) return handWritten(hw.text);
-    const f = facts(g), v = vars(f), key = `${season}-${g.id}`;
+    const f = facts(g), v = vars(f), key = `${slug}-${season}-${g.id}`;
     const parts = [];
     if (f.w === heroId) {
-      parts.push(fill(pick(HERO_WIN, key), v));
+      parts.push(fill(pick(f.wp < 90 ? HERO_WIN_UGLY : HERO_WIN, key), v));
       if (f.wStar) parts.push(fill(pick(STAR, key + 's'), { p: esc(f.wStar.name), x: fmt(f.wStar.pts) }));
-      parts.push(`${B(heroId)} ${g.win}.`);
+      if (g.win) parts.push(`${B(heroId)} ${g.win}.`);
     } else if (f.l === heroId) {
       parts.push(fill(pick(HERO_LOSS, key), v));
     } else {
@@ -100,58 +93,56 @@ export function createNarrator({ season, heroId, name, seedOf, starters, bench, 
       if (f.wStar) parts.push(fill(pick(STAR, key + 's'), { p: esc(f.wStar.name), x: fmt(f.wStar.pts) }));
       if (f.lDud && f.lDud.pts <= 2) parts.push(fill(pick(DUD, key + 'd'), { L: v.L, p: esc(f.lDud.name), x: fmt(f.lDud.pts) }));
       else if (f.lBench && f.lBench.pts >= 15) parts.push(fill(pick(BENCH, key + 'b'), { L: v.L, p: esc(f.lBench.name), x: fmt(f.lBench.pts) }));
-      parts.push(`${esc(name(f.w))} ${g.win}; ${esc(name(f.l))} ${g.lose}.`);
+      if (g.win) parts.push(`${esc(name(f.w))} ${g.win}; ${esc(name(f.l))} ${g.lose}.`);
     }
+    const extra = after?.(g, f);
+    if (extra) parts.push(extra);
     return parts.join(' ');
   }
 
   // ---------- Previews ----------
-  const LEAD = [
-    'Circle it.',
-    "Somebody's week is about to get ruined.",
-    'Win and keep going. Lose and start explaining.',
-    'No more warm-ups.',
-  ];
-  const HERO_CLOSER = ['All aboard.', 'Bring a life jacket.', 'The river only flows one way.', 'Full steam.'];
+  const LEAD = ['Circle it.', "Somebody's week is about to get ruined.", 'Win and keep going. Lose and start explaining.', 'No more warm-ups.'];
+  const HERO_CLOSER = ['Buckle the chinstrap.', 'Bring a helmet.', 'The clock is already running.', 'Kickoff cannot come soon enough.'];
 
   function preview(g) {
     const hw = book.previews?.[g.id];
     if (hw && hw.teams?.length === 2 && hw.teams.includes(g.aTeam) && hw.teams.includes(g.bTeam)) return handWritten(hw.text);
-    const key = `${season}-${g.id}-p`;
-    const met = regMeeting(g.aTeam, g.bTeam);
+    const key = `${slug}-${season}-${g.id}-p`;
+    const met = regMeeting(g.aTeam, g.bTeam, g.week);
     const parts = [];
     if (g.aTeam === heroId || g.bTeam === heroId) {
       const opp = g.aTeam === heroId ? g.bTeam : g.aTeam;
-      if (met && met.winner === opp) parts.push(`Back in week ${met.week}, ${B(opp)} beat the Boaters ${fmt(met.wp)}–${fmt(met.lp)}. The Boaters remember. The Boaters always remember.`);
+      if (met && met.winner === opp) parts.push(`Back in week ${met.week}, ${B(opp)} finished with more points than the Boaters, ${fmt(met.wp)}–${fmt(met.lp)}. The Boaters remember. The Boaters always remember.`);
       else if (met) parts.push(`The Boaters already beat ${B(opp)} once, ${fmt(met.wp)}–${fmt(met.lp)} in week ${met.week}. Consider this the encore.`);
       else parts.push(`${B(opp)} drew the Boaters. Condolences have been sent.`);
-      const last = weekPts(g.week - 1, heroId);
-      if (last > 0) parts.push(`The Boaters scored ${fmt(last)} last week and were barely trying.`);
-      parts.push(`With a win, ${esc(name(heroId))} ${g.win}. ${pick(HERO_CLOSER, key)}`);
+      if (g.win) parts.push(`With a win, ${esc(name(heroId))} ${g.win}.`);
+      parts.push(pick(HERO_CLOSER, key));
       return parts.join(' ');
     }
     parts.push(pick(LEAD, key));
     parts.push(`${B(g.aTeam)}, the ${seedOf(g.aTeam)} seed, against ${B(g.bTeam)}, the ${seedOf(g.bTeam)} seed.`);
     if (met) parts.push(`They met in week ${met.week} and ${esc(name(met.winner))} won ${fmt(met.wp)}–${fmt(met.lp)}.`);
-    const la = weekPts(g.week - 1, g.aTeam), lb = weekPts(g.week - 1, g.bTeam);
+    const la = pts(g.week - 1, g.aTeam), lb = pts(g.week - 1, g.bTeam);
     if (la > 0 && lb > 0) {
       const [hot, cold, hp, cp] = la >= lb ? [g.aTeam, g.bTeam, la, lb] : [g.bTeam, g.aTeam, lb, la];
       parts.push(hp - cp >= 20
         ? `${esc(name(hot))} comes in hot off ${fmt(hp)}; ${esc(name(cold))} managed ${fmt(cp)} and would like to move on.`
         : `Last week it was ${fmt(la)} for ${esc(name(g.aTeam))} and ${fmt(lb)} for ${esc(name(g.bTeam))}, so call it even.`);
     }
-    parts.push(`The winner ${g.win}; the loser ${g.lose}.`);
+    if (g.win) parts.push(`The winner ${g.win}; the loser ${g.lose}.`);
     return parts.join(' ');
   }
 
   // ---------- In progress ----------
   function live(g) {
     const f = facts(g), v = vars(f);
-    if (f.w === heroId) return `Boaters up ${v.wp}–${v.lp} on ${v.L}. As expected. If it holds, ${esc(name(heroId))} ${g.win}.`;
+    if (f.w === heroId) return `Boaters up ${v.wp}–${v.lp} on ${v.L}. As expected.${g.win ? ` If it holds, ${esc(name(heroId))} ${g.win}.` : ''}`;
     if (f.l === heroId) return `The Boaters are letting ${v.W} feel hopeful, ${v.wp}–${v.lp}. It's a kindness. Plenty of football left.`;
     const verb = f.margin >= 40 ? 'is running away from' : f.margin >= 20 ? 'has a comfortable lead on' : f.margin < 5 ? 'is barely ahead of' : 'leads';
-    return `${v.W} ${verb} ${v.L}, ${v.wp}–${v.lp}${f.upset ? `, and the ${v.ws} seed is on course to knock off the ${v.ls} seed` : ''}. If it holds, ${esc(name(f.w))} ${g.win} and ${esc(name(f.l))} ${g.lose}.`;
+    return `${v.W} ${verb} ${v.L}, ${v.wp}–${v.lp}${f.upset ? `, and the ${v.ws} seed is on course to knock off the ${v.ls} seed` : ''}.${g.win ? ` If it holds, ${esc(name(f.w))} ${g.win} and ${esc(name(f.l))} ${g.lose}.` : ''}`;
   }
+
+  const story = g => g.status === 'final' ? recap(g) : g.status === 'live' ? live(g) : preview(g);
 
   // ---------- Labels ----------
   function tags(g) {
@@ -163,10 +154,10 @@ export function createNarrator({ season, heroId, name, seedOf, starters, bench, 
     if (f.l !== heroId) {
       if (f.upset) out.push('Upset');
       if (f.margin >= 40) out.push('Blowout');
-      else if (f.margin < 8) out.push('Nail-biter');
+      else if (f.margin < 8 && !hero) out.push('Nail-biter');
     }
     return out;
   }
 
-  return { recap, preview, live, tags };
+  return { story, tags };
 }

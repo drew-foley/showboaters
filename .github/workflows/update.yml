@@ -32,10 +32,11 @@ jobs:
         run: node scripts/fetch.mjs
         env:
           ESPN_LEAGUE_ID: ${{ secrets.ESPN_LEAGUE_ID }}
+          ESPN_LEAGUE_ID_KS: ${{ secrets.ESPN_LEAGUE_ID_KS }}
           ESPN_SEASON: ${{ vars.ESPN_SEASON || '2026' }}
           ESPN_S2: ${{ secrets.ESPN_S2 }}
           ESPN_SWID: ${{ secrets.ESPN_SWID }}
-      - name: Build the page
+      - name: Build the pages
         run: node scripts/build.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

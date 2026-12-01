@@ -1,0 +1,318 @@
+// Downtown Degenerates page. This league runs its own playoff format, which ESPN doesn't
+// track, so the brackets are worked out here from weekly scores:
+//   Weeks 1-11   everyone plays everyone once; seeds by record, then points scored.
+//   Weeks 12-14  seeds 1-4 play a double-elimination tournament for playoff seeding;
+//                seeds 5-12 play single elimination for the last two playoff spots.
+//   Weeks 15-17  six-team bracket, seeds 1 and 2 on a bye in week 15. Fixed bracket, no reseeding.
+import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, LAST_WEEK } from './lib/core.mjs';
+import { createNarrator } from './lib/narrative.mjs';
+
+export function buildDegenerates(root, stories, base) {
+  const m = loadLeague(root, 'degenerates', { heroId: 1, regWeeks: 11 });
+  const { data, name, pts, isHero, heroId: HERO, openWeek, cur, standings, seedOf, rec, regGames, winnerOf, gamesPlayed, regSeasonDone, starters, bench } = m;
+  const u = ui(m, base);
+
+  const games = [
+    { id: 'T1', bracket: 'top', week: 12, a: { seed: 1 }, b: { seed: 4 }, win: 'plays for the 1 seed in week 13', lose: 'drops to the week 13 game where the loser becomes the 4 seed' },
+    { id: 'T2', bracket: 'top', week: 12, a: { seed: 2 }, b: { seed: 3 }, win: 'plays for the 1 seed in week 13', lose: 'drops to the week 13 game where the loser becomes the 4 seed' },
+    { id: 'T3', bracket: 'top', week: 13, title: 'For the 1 seed', a: { w: 'T1', ph: 'Winner of 1 v 4' }, b: { w: 'T2', ph: 'Winner of 2 v 3' }, win: 'takes the 1 seed, a week 14 rest and a week 15 bye', lose: 'plays in week 14 for the 2 seed' },
+    { id: 'T4', bracket: 'top', week: 13, title: 'Loser is the 4 seed', a: { l: 'T1', ph: 'Loser of 1 v 4' }, b: { l: 'T2', ph: 'Loser of 2 v 3' }, win: 'plays in week 14 for the 2 seed', lose: 'is locked in as the 4 seed' },
+    { id: 'T5', bracket: 'top', week: 14, title: 'For the 2 seed', a: { l: 'T3', ph: 'Loser of the 1-seed game' }, b: { w: 'T4', ph: 'Week 13 survivor' }, win: 'takes the 2 seed and a week 15 bye', lose: 'is the 3 seed' },
+
+    { id: 'P1', bracket: 'playin', week: 12, a: { seed: 5 }, b: { seed: 12 }, win: 'moves on to week 13', lose: 'is eliminated' },
+    { id: 'P2', bracket: 'playin', week: 12, a: { seed: 8 }, b: { seed: 9 }, win: 'moves on to week 13', lose: 'is eliminated' },
+    { id: 'P3', bracket: 'playin', week: 12, a: { seed: 6 }, b: { seed: 11 }, win: 'moves on to week 13', lose: 'is eliminated' },
+    { id: 'P4', bracket: 'playin', week: 12, a: { seed: 7 }, b: { seed: 10 }, win: 'moves on to week 13', lose: 'is eliminated' },
+    { id: 'P5', bracket: 'playin', week: 13, title: 'Winner makes the playoffs', a: { w: 'P1', ph: 'Winner of 5 v 12' }, b: { w: 'P2', ph: 'Winner of 8 v 9' }, win: 'clinches a playoff spot', lose: 'is eliminated' },
+    { id: 'P6', bracket: 'playin', week: 13, title: 'Winner makes the playoffs', a: { w: 'P3', ph: 'Winner of 6 v 11' }, b: { w: 'P4', ph: 'Winner of 7 v 10' }, win: 'clinches a playoff spot', lose: 'is eliminated' },
+    { id: 'P7', bracket: 'playin', week: 14, title: 'For the 5 seed', a: { w: 'P5', ph: 'Week 13 winner' }, b: { w: 'P6', ph: 'Week 13 winner' }, win: 'is the 5 seed', lose: 'is the 6 seed' },
+
+    { id: 'F1', bracket: 'final', week: 15, title: 'Quarterfinal', a: { l: 'T4', ps: 4, ph: '4 seed' }, b: { w: 'P7', ps: 5, ph: '5 seed' }, win: 'faces the 1 seed in the semifinals', lose: 'is eliminated' },
+    { id: 'F2', bracket: 'final', week: 15, title: 'Quarterfinal', a: { l: 'T5', ps: 3, ph: '3 seed' }, b: { l: 'P7', ps: 6, ph: '6 seed' }, win: 'faces the 2 seed in the semifinals', lose: 'is eliminated' },
+    { id: 'F3', bracket: 'final', week: 16, title: 'Semifinal', a: { w: 'T3', ps: 1, ph: '1 seed' }, b: { w: 'F1', ph: 'Winner of 4 v 5' }, win: 'plays for the championship', lose: 'is eliminated' },
+    { id: 'F4', bracket: 'final', week: 16, title: 'Semifinal', a: { w: 'T5', ps: 2, ph: '2 seed' }, b: { w: 'F2', ph: 'Winner of 3 v 6' }, win: 'plays for the championship', lose: 'is eliminated' },
+    { id: 'F5', bracket: 'final', week: 17, title: 'Championship', a: { w: 'F3', ph: 'Semifinal winner' }, b: { w: 'F4', ph: 'Semifinal winner' }, win: 'is the league champion', lose: 'finishes second' },
+  ];
+  const byId = new Map(games.map(g => [g.id, g]));
+  const playoffSeed = new Map(); // teamId -> seed in the final six-team bracket
+  const eliminated = new Map(); // teamId -> week knocked out
+  let champion = null;
+
+  function resolveSlot(slot) {
+    if (!regSeasonDone) return null;
+    if (slot.seed) return standings[slot.seed - 1].id;
+    const src = byId.get(slot.w ?? slot.l);
+    return (slot.w ? src.winner : src.loser) ?? null;
+  }
+  for (const g of games) {
+    g.aTeam = resolveSlot(g.a);
+    g.bTeam = resolveSlot(g.b);
+    g.ready = g.aTeam != null && g.bTeam != null;
+    g.status = 'upcoming';
+    if (!g.ready) continue;
+    g.aPts = pts(g.week, g.aTeam);
+    g.bPts = pts(g.week, g.bTeam);
+    if (g.week < openWeek) g.status = 'final';
+    else if (g.week === openWeek && (g.aPts > 0 || g.bPts > 0)) g.status = 'live';
+    if (g.status === 'final') {
+      // A tie goes to the better regular-season seed (flagged on the page).
+      g.tie = g.aPts === g.bPts;
+      const aWins = g.tie ? seedOf(g.aTeam) < seedOf(g.bTeam) : g.aPts > g.bPts;
+      g.winner = aWins ? g.aTeam : g.bTeam;
+      g.loser = aWins ? g.bTeam : g.aTeam;
+      if (g.lose === 'is eliminated') eliminated.set(g.loser, g.week);
+      if (g.id === 'T3') playoffSeed.set(g.winner, 1);
+      if (g.id === 'T4') playoffSeed.set(g.loser, 4);
+      if (g.id === 'T5') { playoffSeed.set(g.winner, 2); playoffSeed.set(g.loser, 3); }
+      if (g.id === 'P7') { playoffSeed.set(g.winner, 5); playoffSeed.set(g.loser, 6); }
+      if (g.id === 'F5') champion = g.winner;
+    }
+  }
+  const clinched = new Set();
+  for (const s of standings.slice(0, 4)) if (regSeasonDone) clinched.add(s.id);
+  for (const id of ['P5', 'P6']) if (byId.get(id).winner) clinched.add(byId.get(id).winner);
+
+  function teamStatus(id) {
+    if (!regSeasonDone) return { cls: '', text: 'Regular season' };
+    if (champion === id) return { cls: 'good', text: 'Champion' };
+    if (eliminated.has(id)) return isHero(id) ? { cls: 'good', text: `Robbed in week ${eliminated.get(id)}` } : { cls: 'out', text: `Eliminated in week ${eliminated.get(id)}` };
+    if (playoffSeed.has(id)) return { cls: 'good', text: `Playoff ${playoffSeed.get(id)} seed` };
+    if (clinched.has(id)) return { cls: 'good', text: seedOf(id) <= 4 ? 'In the playoffs, playing for seeding' : 'Clinched a playoff spot' };
+    return { cls: 'warn', text: 'Alive in the play-in' };
+  }
+
+  const narrator = createNarrator(m, stories);
+
+  // ---------- Cards ----------
+  const displaySeed = (g, id, slot) => slot.ps ?? (g.bracket === 'final' ? (playoffSeed.get(id) ?? seedOf(id)) : seedOf(id));
+  function gameRow(g, side) {
+    const id = side === 'a' ? g.aTeam : g.bTeam, slot = g[side];
+    if (id == null) return u.row({ id: null, seed: slot.ps ?? '', placeholder: slot.ph });
+    const score = side === 'a' ? g.aPts : g.bPts, other = side === 'a' ? g.bPts : g.aPts;
+    const cls = g.status === 'final' ? (g.winner === id ? 'won' : 'lost') : g.status === 'live' && score > other ? 'leading' : '';
+    return u.row({ id, seed: displaySeed(g, id, slot), score: g.status === 'upcoming' ? '' : score, cls });
+  }
+  const heroIn = g => g.ready && (isHero(g.aTeam) || isHero(g.bTeam));
+  const G = id => { const g = byId.get(id); return u.gameCard({ title: g.title, status: g.status, rows: gameRow(g, 'a') + gameRow(g, 'b'), note: g.tie ? 'Tied, so the higher seed advances' : '', hero: heroIn(g) }); };
+  const slotRow = (id, seed, placeholder) => u.row({ id, seed, placeholder });
+  const flag = w => (w === openWeek && openWeek <= LAST_WEEK ? (cur === openWeek ? 'now' : 'next') : '');
+  const oneSeed = byId.get('T3').winner ?? null, twoSeed = byId.get('T5').winner ?? null;
+  const topLosers = ['T1', 'T2'].map(id => byId.get(id).loser).filter(x => x != null);
+
+  const topBracket = u.tree([
+    { title: 'Week 12', flag: flag(12), slots: [G('T1'), G('T2')] },
+    { title: 'Week 13 · winners', flag: flag(13), solo: true, slots: [G('T3')] },
+    { title: 'Week 14', flag: flag(14), slots: [u.infoCard('1 seed', 'Rests', slotRow(oneSeed, 1, 'Winner of the 1-seed game'), 'prize')] },
+  ]) + `<div class="tree-label">Second chance</div>` + u.tree([
+    { title: 'Week 12 losers', solo: true, slots: [u.infoCard('Dropped down', '', topLosers.length === 2 ? topLosers.map(id => slotRow(id, seedOf(id))).join('') : slotRow(null, '', 'Loser of 1 v 4') + slotRow(null, '', 'Loser of 2 v 3'), 'drop')] },
+    { title: 'Week 13 · losers', flag: flag(13), solo: true, slots: [G('T4')] },
+    { title: 'Week 14', flag: flag(14), slots: [G('T5')] },
+  ]);
+  const playinBracket = u.tree([
+    { title: 'Week 12', flag: flag(12), slots: [G('P1'), G('P2'), G('P3'), G('P4')] },
+    { title: 'Week 13', flag: flag(13), slots: [G('P5'), G('P6')] },
+    { title: 'Week 14', flag: flag(14), slots: [G('P7')] },
+  ]);
+  const finalBracket = u.tree([
+    { title: 'Week 15 · quarterfinals', flag: flag(15), slots: [
+      u.infoCard('1 seed', 'Bye', slotRow(oneSeed, 1, 'Top-4 winner'), 'prize'), G('F1'), G('F2'),
+      u.infoCard('2 seed', 'Bye', slotRow(twoSeed, 2, 'Top-4 runner-up'), 'prize')] },
+    { title: 'Week 16 · semifinals', flag: flag(16), slots: [G('F3'), G('F4')] },
+    { title: 'Week 17 · championship', flag: flag(17), solo: true, slots: [G('F5')] },
+    { title: 'Champion', slots: [u.infoCard('League champion', '', slotRow(champion, '', 'To be decided'), 'prize')] },
+  ]);
+
+  const LABEL = { top: 'Seeding tournament', playin: 'Play-in', final: 'Playoffs' };
+  const story = g => u.storyCard({
+    label: LABEL[g.bracket] + (g.title ? ' · ' + g.title : ''), labelCls: `tag-${g.bracket}`, tags: narrator.tags(g), status: g.status,
+    rows: gameRow(g, 'a') + gameRow(g, 'b'), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g),
+  });
+  const thisWeek = Math.min(openWeek, LAST_WEEK);
+  const thisGames = regSeasonDone && openWeek <= LAST_WEEK ? games.filter(g => g.week === thisWeek && g.ready) : [];
+  const lastGames = games.filter(g => g.week === openWeek - 1 && g.status === 'final');
+  const liveNow = thisGames.some(g => g.status === 'live');
+  const inThis = new Set(thisGames.flatMap(g => [g.aTeam, g.bTeam]));
+  const resting = thisGames.length ? data.teams.filter(t => !inThis.has(t.id) && !eliminated.has(t.id)) : [];
+
+  const recapSection = lastGames.length ? `<section id="recap">
+  <h2>Week ${openWeek - 1} <em>recap</em></h2>
+  <p class="sub">What just happened, with only the appropriate amount of bias.</p>
+  <div class="grid">${lastGames.map(story).join('')}</div>
+</section>` : '';
+  const thisSection = thisGames.length ? `<section id="week">
+  <h2>${liveNow ? `Week ${thisWeek} <em>live</em>` : `Up next <em>week ${thisWeek}</em>`}</h2>
+  <p class="sub">${liveNow ? 'Scores can still change until the week goes final.' : 'What is at stake, and who should be nervous.'}</p>
+  <div class="grid">${thisGames.map(story).join('')}</div>
+  ${resting.length ? `<p class="idle">Not playing in week ${thisWeek}: ${resting.map(t => `<b>${esc(t.name)}</b>`).join(', ')}.</p>` : ''}
+</section>` : '';
+
+  // ---------- Boaters Watch ----------
+  const hero = rec.get(HERO);
+  const heroGames = games.filter(heroIn);
+  const heroOut = eliminated.has(HERO), heroChamp = champion === HERO, heroClinched = clinched.has(HERO);
+  const playoffWins = heroGames.filter(g => g.winner === HERO).length;
+  const playoffLosses = heroGames.filter(g => g.loser === HERO).length;
+  const outscored = [...rec.values()].filter(r => r.id !== HERO && r.pf < hero.pf).length;
+  const closeLosses = regGames.filter(g => winnerOf(g)[1] === HERO).map(g => { const [, , a, b] = winnerOf(g); return a - b; }).filter(x => x < 5);
+  const heroScores = Array.from({ length: Math.min(openWeek - 1, LAST_WEEK) }, (_, i) => ({ week: i + 1, pts: pts(i + 1, HERO) }));
+  const heroLatest = heroScores.at(-1);
+  const heroHigh = [...heroScores].sort((a, b) => b.pts - a.pts)[0];
+  const heroBench = heroLatest ? bench(heroLatest.week, HERO).filter(p => p.proj >= 10).sort((a, b) => b.proj - a.proj).slice(0, 2).map(p => p.name) : [];
+
+  const tiles = [];
+  if (heroLatest) tiles.push([fmt(heroLatest.pts), heroLatest.week === heroHigh.week ? `points in week ${heroLatest.week}, their best of the season. They are peaking on schedule.` : `points in week ${heroLatest.week}. The season high of ${fmt(heroHigh.pts)} remains available on request.`]);
+  if (gamesPlayed) tiles.push([fmt(hero.pf), `regular-season points, more than ${outscored} of the other ${data.teams.length - 1} teams.`]);
+  if (closeLosses.length >= 2) tiles.push([fmt(closeLosses.reduce((s, x) => s + x, 0)), `total points decided ${closeLosses.length} of their losses. The Boaters were a rounding error from ${hero.w + closeLosses.length}-${hero.l - closeLosses.length}.`]);
+  if (gamesPlayed && hero.allPct >= 0.6) tiles.push([`${Math.round(hero.allPct * 100)}%`, `of all possible matchups won this season (${hero.allW}-${hero.allL} against the whole league, every week).`]);
+  if (heroBench.length) tiles.push([`${heroBench.length} deep`, `${heroBench.join(' and ')} sat on the bench last week. Other teams call that a starting lineup.`]);
+
+  const stages = seedOf(HERO) >= 5
+    ? [[12, 'Win the play-in opener'], [13, 'Clinch a playoff spot'], [14, 'Play for the 5 seed'], [15, 'Quarterfinal'], [16, 'Semifinal'], [17, 'Lift the trophy']]
+    : [[12, 'Seeding tournament'], [13, 'Seeding tournament'], [14, 'Seeding tournament'], [15, 'Quarterfinal or a bye'], [16, 'Semifinal'], [17, 'Lift the trophy']];
+  const path = stages.map(([week, label]) => {
+    const g = heroGames.find(x => x.week === week);
+    const opp = g ? (isHero(g.aTeam) ? g.bTeam : g.aTeam) : null;
+    let state = 'future', detail = '';
+    if (g?.status === 'final') {
+      const [hp, op] = isHero(g.aTeam) ? [g.aPts, g.bPts] : [g.bPts, g.aPts];
+      state = g.winner === HERO ? 'done' : 'robbed';
+      detail = g.winner === HERO ? `Beat ${name(opp)} ${fmt(hp)}–${fmt(op)}` : `${name(opp)} scored more, somehow`;
+    } else if (g) { state = week === openWeek ? 'next' : 'future'; detail = `vs ${name(opp)}`; }
+    else if (heroOut && week > eliminated.get(HERO)) detail = 'Rescheduled for 2027';
+    else if (week === openWeek) state = 'next';
+    return { week, label, detail, state };
+  });
+  const mustWins = stages.filter(([week, label]) => week >= openWeek && !/5 seed|Seeding|bye/.test(label)).length;
+  const nextHeroGame = heroGames.find(g => g.status !== 'final');
+  const nextOpp = nextHeroGame ? name(isHero(nextHeroGame.aTeam) ? nextHeroGame.bTeam : nextHeroGame.aTeam) : null;
+  const winsLine = `${cap(numberWord(mustWins))} ${mustWins === 1 ? 'win' : 'wins'}`;
+  const [headline, blurb] = heroChamp ? ['Champions. As foretold.', 'The Boaters have completed the formality of winning the league. The trophy has been informed and is thrilled.']
+    : heroOut ? ['The Boaters were robbed.', 'The play is under review. The Boaters remain the best team in the league on merit, on film and on this website, and the 2027 title run has already begun.']
+    : heroClinched ? ['The Boaters are in. Hide your trophies.', `Playoff spot secured. ${winsLine} to go, and the league finally gets the champion it deserves.`]
+    : !regSeasonDone ? ['The Boaters are coming.', 'The regular season is a formality the Boaters are politely observing.']
+    : ['The Boaters are coming.', `${winsLine} from the trophy${nextOpp ? `, starting with ${nextOpp}` : ''}. Every team still alive has been notified. Several have asked whether it's too late to forfeit with dignity.`];
+  const contenders = standings.filter(r => !eliminated.has(r.id)).map(r => r.id);
+  const status = teamStatus(HERO).text;
+
+  const boaters = boatersBlock({
+    base, kicker: "Boaters Watch · the people's champion", headline, blurb,
+    chips: [[m.recStr(HERO), 'regular season'], ...(playoffWins + playoffLosses ? [[`${playoffWins}-${playoffLosses}`, 'since week 12']] : []), [status, '']],
+    tiles, path,
+    odds: champion && !heroChamp ? [] : titleOdds(contenders, HERO, name, { heroOut, heroChamp }),
+    oddsNote: "As calculated by the Boaters' front office, using a proprietary method called wanting it more.",
+    facts: boaterFacts(openWeek),
+  });
+
+  // ---------- Season numbers ----------
+  const notHeroLoss = g => !isHero(winnerOf(g)[1]);
+  const allScores = [];
+  for (let w = 1; w <= Math.min(openWeek - 1, LAST_WEEK); w++) for (const t of data.teams) allScores.push({ week: w, id: t.id, pts: pts(w, t.id) });
+  const seasonHigh = [...allScores].sort((a, b) => b.pts - a.pts)[0];
+  const lo = allScores.filter(x => !isHero(x.id) && x.week <= gamesPlayed).sort((a, b) => a.pts - b.pts)[0];
+  const blowout = regGames.filter(notHeroLoss).sort((a, b) => Math.abs(b.hp - b.ap) - Math.abs(a.hp - a.ap))[0];
+  const nailbiter = regGames.filter(notHeroLoss).sort((a, b) => Math.abs(a.hp - a.ap) - Math.abs(b.hp - b.ap))[0];
+  const lucky = [...rec.values()].filter(r => !isHero(r.id)).sort((a, b) => b.luck - a.luck)[0];
+  const unlucky = [...rec.values()].sort((a, b) => a.luck - b.luck)[0];
+  const playerGames = [];
+  for (let w = 1; w <= Math.min(openWeek, LAST_WEEK); w++) for (const t of data.teams) for (const p of starters(w, t.id)) playerGames.push({ ...p, week: w, teamId: t.id });
+  const bestPlayer = playerGames.sort((a, b) => b.pts - a.pts)[0];
+  const facts = [];
+  if (seasonHigh) facts.push(['Highest score', fmt(seasonHigh.pts), `${name(seasonHigh.id)}, week ${seasonHigh.week}`]);
+  if (lo) facts.push(['Lowest score', fmt(lo.pts), `${name(lo.id)}, week ${lo.week}`]);
+  if (blowout) { const [w, l, a, b] = winnerOf(blowout); facts.push(['Biggest blowout', `${fmt(a - b)} pts`, `${name(w)} over ${name(l)}, week ${blowout.week}`]); }
+  if (nailbiter) { const [w, l, a, b] = winnerOf(nailbiter); facts.push(['Closest game', `${fmt(a - b)} pts`, `${name(w)} over ${name(l)}, week ${nailbiter.week}`]); }
+  if (bestPlayer) facts.push(['Best single game', fmt(bestPlayer.pts), `${bestPlayer.name} for ${name(bestPlayer.teamId)}, week ${bestPlayer.week}`]);
+  if (lucky && gamesPlayed) facts.push(['Luckiest team', `+${fmt(lucky.luck)} wins`, `${name(lucky.id)} won more than their scoring deserved`]);
+  if (unlucky && gamesPlayed) facts.push(['Unluckiest team', `${fmt(unlucky.luck)} wins`, `${name(unlucky.id)} scored better than their record shows`]);
+
+  // ---------- Page ----------
+  const phase = !regSeasonDone ? `Week ${cur} of the regular season`
+    : champion ? `${name(champion)} are the ${data.season} champions`
+    : thisWeek <= 14 ? `Week ${thisWeek} · seeding tournament and play-in · round ${thisWeek - 11} of 3`
+    : thisWeek === 15 ? 'Week 15 · playoff quarterfinals' : thisWeek === 16 ? 'Week 16 · playoff semifinals' : 'Week 17 · the championship';
+  const outList = [...eliminated.keys()].filter(id => !isHero(id));
+  const lede = !regSeasonDone ? ''
+    : champion ? `<b>${esc(name(champion))}</b> won it all.`
+    : `${data.teams.length - eliminated.size} of ${data.teams.length} teams are still alive. ${outList.length ? `Out so far: ${outList.map(id => esc(name(id))).join(', ')}.` : 'Nobody has been eliminated yet.'}`;
+
+  const body = `
+${boaters}
+${liveNow ? thisSection + recapSection : recapSection + thisSection}
+
+<section id="brackets">
+  <h2>The <em>brackets</em></h2>
+  <p class="sub">Numbers beside each team are seeds. Weeks 12–14 use regular-season seeds; the playoff bracket uses the seeds earned in those three weeks.</p>
+  <h3 style="--c:var(--flag)"><span class="dot"></span>Seeding tournament · top 4</h3>
+  <p class="sub">All four are already in the playoffs. Win twice and you are the 1 seed. Lose once and you get a second chance below.</p>
+  ${topBracket}
+  <h3 style="--c:var(--sky)"><span class="dot"></span>Play-in · seeds 5–12</h3>
+  <p class="sub">Single elimination for the last two playoff spots. Win twice and you are in; the week 14 game only decides who is the 5 seed and who is the 6.</p>
+  ${playinBracket}
+  <h3 style="--c:var(--orange)"><span class="dot"></span>The playoffs · weeks 15–17</h3>
+  <p class="sub">Six teams, fixed bracket, no reseeding.</p>
+  ${finalBracket}
+</section>
+
+<section id="format">
+  <h2>How it <em>works</em></h2>
+  <p class="sub">The league plays a format ESPN doesn't track, so this site keeps the brackets.</p>
+  <div class="rules">
+    <div class="rule" style="--c:var(--muted)"><h4>Weeks 1–11</h4><p>Everyone plays everyone exactly once. Seeds are set by record, with total points scored as the tiebreaker.</p></div>
+    <div class="rule" style="--c:var(--flag)"><h4>Weeks 12–14 · top 4</h4><p>A double-elimination tournament for seeding. Win twice and you are the 1 seed. The week 14 winner is the 2 seed and the loser is the 3 seed. Lose twice by week 13 and you are the 4 seed.</p></div>
+    <div class="rule" style="--c:var(--sky)"><h4>Weeks 12–14 · bottom 8</h4><p>Single elimination. The two teams left after week 13 take the last playoff spots, then play in week 14 for the 5 seed.</p></div>
+    <div class="rule" style="--c:var(--orange)"><h4>Weeks 15–17</h4><p>Week 15: 4 v 5 and 3 v 6, with the 1 and 2 seeds on a bye. Week 16: the 1 seed plays the 4 v 5 winner and the 2 seed plays the 3 v 6 winner. Week 17: the championship.</p></div>
+  </div>
+</section>
+
+<section id="standings">
+  <h2>Regular season <em>standings</em></h2>
+  <p class="sub">${regSeasonDone ? 'Final after week 11. The yellow line is the cut between the seeding tournament and the play-in.' : `Through week ${gamesPlayed}.`}</p>
+  <div class="tablewrap"><table class="standings">
+    <thead><tr><th>Seed</th><th>Team</th><th>Record</th><th class="num">Points for</th><th class="num">Points against</th><th>All-play</th><th>Now</th></tr></thead>
+    <tbody>${standings.map(r => { const s = teamStatus(r.id); return `<tr class="${r.seed === 5 ? 'cut' : ''} ${isHero(r.id) ? 'me' : ''}"><td>${r.seed}</td><td><span class="team">${u.logo(r.id)}${esc(name(r.id))}</span></td><td>${m.recStr(r.id)}</td><td class="num">${fmt(r.pf)}</td><td class="num">${fmt(r.pa)}</td><td>${r.allW}-${r.allL}</td><td><span class="st ${s.cls}">${esc(s.text)}</span></td></tr>`; }).join('')}</tbody>
+  </table></div>
+  <p class="sub" style="margin-top:10px">All-play is each team's record if it had played every other team every week, which strips out schedule luck.</p>
+</section>
+
+<section id="numbers">
+  <h2>Season <em>numbers</em></h2>
+  <p class="sub">Luck, blowouts and close games are from the regular season. High score and best single game include weeks 12 and later.</p>
+  <div class="facts">${facts.map(([k, v, d]) => `<div class="fact"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join('')}</div>
+</section>
+
+<section id="moves">
+  <h2>Roster <em>moves</em></h2>
+  <p class="sub">The latest adds and drops.</p>
+  <ul class="moves">${u.moves()}</ul>
+</section>`;
+
+  const html = shell({
+    base, path: 'degenerates/', title: 'Downtown Degenerates · Showboaters',
+    description: `${phase}. Brackets, recaps and proudly biased coverage of the Downtown Degenerates fantasy football league.`,
+    ogImage: 'og-degenerates.png',
+    kicker: `${data.season} season · fantasy football`, h1: 'Downtown Degenerates', flag: phase, lede, updated: m.updated,
+    nav: [
+      { href: base || './', label: '← Showboaters home', home: true },
+      { href: '#boaters', label: 'Boaters Watch' },
+      ...(recapSection ? [{ href: '#recap', label: 'Recap' }] : []),
+      ...(thisSection ? [{ href: '#week', label: liveNow ? 'Live' : 'Up next' }] : []),
+      { href: '#brackets', label: 'Brackets' }, { href: '#standings', label: 'Standings' }, { href: '#numbers', label: 'Numbers' }, { href: '#moves', label: 'Moves' },
+      { href: `${base}keepers/`, label: 'Keepers and Sleepers →', home: true },
+    ],
+    body,
+  });
+
+  const lastHero = lastGames.find(heroIn);
+  const summary = {
+    name: 'Downtown Degenerates', href: 'degenerates/', phase,
+    record: `${m.recStr(HERO)}${playoffWins + playoffLosses ? `, then ${playoffWins}-${playoffLosses} since week 12` : ''}`,
+    status,
+    last: lastHero ? (lastHero.winner === HERO
+      ? `Beat ${name(lastHero.loser)} ${fmt(Math.max(lastHero.aPts, lastHero.bPts))}–${fmt(Math.min(lastHero.aPts, lastHero.bPts))}`
+      : `${name(lastHero.winner)} scored more, pending review`) : null,
+    next: nextOpp ? `Week ${nextHeroGame.week} vs ${nextOpp}${nextHeroGame.title ? ` (${nextHeroGame.title.toLowerCase()})` : ''}` : heroChamp ? 'A parade' : 'The 2027 title run',
+    wins: hero.w + playoffWins, losses: hero.l + playoffLosses, points: heroScores.reduce((s, x) => s + x.pts, 0),
+  };
+  console.log(`degenerates: week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${eliminated.size} eliminated, ${lastGames.length} recaps, ${thisGames.length} games this week`);
+  return { html, summary };
+}
