@@ -1,0 +1,45 @@
+name: Update site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # Times are UTC. Every 10 minutes while NFL games are on, hourly otherwise.
+    - cron: '*/10 17-23 * * 0,4,5,6'   # Thursday-Sunday afternoons and evenings (US Eastern)
+    - cron: '*/10 0-6 * * 0,1,2,5,6'   # night games: Thursday through Monday
+    - cron: '7 * * * *'                # the rest of the week
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download league data from ESPN
+        run: node scripts/fetch.mjs
+        env:
+          ESPN_LEAGUE_ID: ${{ secrets.ESPN_LEAGUE_ID }}
+          ESPN_SEASON: ${{ vars.ESPN_SEASON || '2026' }}
+          ESPN_S2: ${{ secrets.ESPN_S2 }}
+          ESPN_SWID: ${{ secrets.ESPN_SWID }}
+      - name: Build the page
+        run: node scripts/build.mjs
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
