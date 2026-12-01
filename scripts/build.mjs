@@ -330,7 +330,7 @@ const boatersSection = `<section id="boaters" class="boaters">
   <div class="boaters-top">
     <div class="crest-wrap">${crest()}</div>
     <div>
-      <div class="kicker">Boaters Watch · the people's champions</div>
+      <div class="kicker">Boaters Watch · the people's champion</div>
       <h2>${esc(heroHeadline)}</h2>
       <p class="boaters-blurb">${esc(heroBlurb)}</p>
       <div class="boaters-record"><span><b>${hero.w}-${hero.l}${hero.t ? '-' + hero.t : ''}</b> regular season</span>${playoffWins + playoffLosses ? `<span><b>${playoffWins}-${playoffLosses}</b> since week 12</span>` : ''}<span><b>${esc(teamStatus(HERO).text)}</b></span></div>
@@ -406,10 +406,12 @@ const lede = !regSeasonDone ? ''
   : `${aliveCount} of ${data.teams.length} teams are still alive. ${outList.length ? `Out so far: ${outList.map(id => esc(name(id))).join(', ')}.` : 'Nobody has been eliminated yet.'}`;
 
 const css = `
-:root{--bg:#060b1a;--bg2:#0a1126;--panel:#0e1832;--panel2:#13203f;--line:#22366b;--wire:#4a6fc4;--text:#f5f8ff;--soft:#cbd7f2;--muted:#8799c6;--brand:#1a4caa;--gold:#5b95ff;--gold2:#bcd5ff;--bulb:#fff4cf;--red:#ff6b57;--teal:#35d0c0;--violet:#b995ff;--live:#ff5a5a;--good:#58d39b;--bad:#f0766b}
+:root{--bg:#f2f5fb;--bg2:#f7f9fd;--panel:#ffffff;--panel2:#e9effa;--line:#d2dcf0;--wire:#8fa8dc;--text:#0e1a3c;--soft:#34425f;--muted:#66758f;--brand:#1a4caa;--gold:#1a4caa;--gold2:#1a4caa;--hl:#ffc93c;--bulb:#fff4cf;--red:#d8432b;--teal:#0d9488;--violet:#7448d8;--live:#e23b3b;--good:#17905a;--bad:#d8432b}
+/* The header, Boaters Watch and footer are royal-blue blocks with white text and gold accents. */
+.hero,.boaters,footer{--text:#ffffff;--soft:#dde8ff;--muted:#b3c8f5;--line:#4772cf;--wire:#86a8ee;--gold:#ffc93c;--gold2:#ffe08a;--good:#7ef0b7;color:var(--text)}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background-image:radial-gradient(1200px 520px at 50% -120px,#1a4caa88 0,transparent 70%)}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 h1,h2,h3{font-family:"Alfa Slab One","Rockwell",Georgia,serif;font-weight:400;margin:0;line-height:1.05;letter-spacing:.01em}
 h4,.kicker,.tag,.chip,nav a,.game-head,.story-head,summary,th,.wk{font-family:"Barlow Condensed","Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.08em}
 .wrap{max-width:1160px;margin:0 auto;padding:0 16px}
@@ -417,54 +419,54 @@ h4,.kicker,.tag,.chip,nav a,.game-head,.story-head,summary,th,.wk{font-family:"B
 .bulbs.b2{animation-delay:.8s}
 @keyframes blink{50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.bulbs{animation:none}html{scroll-behavior:auto}}
-header.hero{text-align:center;border-bottom:1px solid var(--line);position:relative;overflow:hidden}
+header.hero{text-align:center;position:relative;overflow:hidden;background:linear-gradient(180deg,#0f3484,#1a4caa 70%,#2059c4)}
 .hero .inner{padding:34px 16px 54px}
 .kicker{color:var(--gold);font-weight:700;font-size:14px;letter-spacing:.2em}
-h1{font-size:clamp(40px,9.5vw,104px);margin:10px 0 6px;background:linear-gradient(180deg,#ffffff,#cfe0ff 45%,#5b95ff);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #123a8f) drop-shadow(0 0 30px #5b95ff55)}
+h1{font-size:clamp(40px,9.5vw,104px);margin:10px 0 6px;background:linear-gradient(180deg,#ffffff 40%,#ffe9a8);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #0a2460)}
 .phase{display:inline-block;margin-top:14px;padding:6px 16px;border:1px solid var(--gold);border-radius:99px;color:var(--gold2);font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:17px;letter-spacing:.1em;text-transform:uppercase}
 .lede{color:var(--soft);margin:14px auto 0;max-width:68ch}
 .updated{color:var(--muted);font-size:12px;margin-top:10px}
-.waves{position:absolute;left:0;right:0;bottom:0;height:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='26'%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0v12H0z' fill='%230e1832'/%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0' fill='none' stroke='%235b95ff' stroke-width='2' opacity='.7'/%3E%3C/svg%3E") repeat-x}
-nav{position:sticky;top:0;z-index:5;background:rgba(6,11,26,.93);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.waves{position:absolute;left:0;right:0;bottom:0;height:26px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='26'%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0v12H0z' fill='%23f2f5fb'/%3E%3Cpath d='M0 14q10-10 20 0t20 0 20 0 20 0' fill='none' stroke='%23ffc93c' stroke-width='2.5'/%3E%3C/svg%3E") repeat-x}
+nav{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 nav .wrap{display:flex;gap:22px;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
 nav a{padding:12px 0;text-decoration:none;color:var(--muted);font-weight:700;font-size:15px}
-nav a:hover{color:var(--gold2)}
+nav a:hover{color:var(--brand)}
 section{padding:44px 0 6px;scroll-margin-top:44px}
 h2{font-size:clamp(28px,4.6vw,42px)}
 h2 em{font-style:normal;color:var(--gold)}
 .sub{color:var(--muted);margin:8px 0 20px;max-width:75ch}
 h3{font-size:22px;margin:30px 0 4px;display:flex;align-items:center;gap:10px}
-h3 .dot{width:12px;height:12px;border-radius:50%;background:var(--c,var(--gold));box-shadow:0 0 10px var(--c,var(--gold));flex:none}
+h3 .dot{width:12px;height:12px;border-radius:50%;background:var(--c,var(--gold));flex:none}
 h4{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .now{color:var(--live);font-size:11px;margin-left:4px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
 .game,.story-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
-.story-card{box-shadow:0 10px 30px #0006}
-.hero-game{border-color:var(--gold);box-shadow:0 0 0 1px #5b95ff55,0 0 26px #5b95ff22}
+.story-card{box-shadow:0 6px 20px #1a4caa1c}
+.hero-game{border-color:var(--brand);box-shadow:0 0 0 3px var(--hl)}
 .game-head,.story-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 12px;font-size:12px;font-weight:700;color:var(--muted);background:var(--panel2);min-height:32px}
 .story-head{font-size:13px;padding:9px 14px}
 .tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.tag-top{color:var(--gold)}.tag-playin{color:var(--teal)}.tag-final{color:var(--violet)}
+.tag-top{color:var(--brand)}.tag-playin{color:var(--teal)}.tag-final{color:var(--violet)}
 .chip{border:1px solid var(--line);border-radius:99px;padding:1px 9px;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
 .chip-live{color:#fff;background:var(--live);border-color:var(--live)}
 .chip-final{color:var(--soft)}
 .chip-tag{color:var(--red);border-color:var(--red)}
-.chip-hero{color:#fff;background:var(--brand);border-color:var(--gold)}
+.chip-hero{color:#fff;background:var(--brand);border-color:var(--brand)}
 .row{display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid var(--line)}
 .story-card .row{padding:11px 14px}
 .row .seed{width:18px;text-align:center;color:var(--muted);font-size:12px;font-weight:700;flex:none}
 .row .tname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .row .score{font-variant-numeric:tabular-nums;font-weight:700;font-size:16px}
 .story-card .row .tname{font-size:17px}.story-card .row .score{font-family:"Alfa Slab One",serif;font-weight:400;font-size:22px}
-.row.won .tname,.row.leading .tname{color:#fff}
+.row.won .tname,.row.leading .tname{color:var(--text)}
 .row.won .score,.row.leading .score{color:var(--gold)}
 .row.lost{opacity:.5}
 .row.tbd .tname{color:var(--muted);font-weight:500;font-style:italic}
-.hero-row .tname{color:var(--gold2)!important}
+.hero-row .tname{color:var(--gold2)!important;font-weight:800}
 .hero-row.lost{opacity:.85}
-.logo{width:26px;height:26px;border-radius:50%;object-fit:cover;background:#ffffff14;flex:none}
+.logo{width:26px;height:26px;border-radius:50%;object-fit:cover;background:#e3eaf7;flex:none}
 .logo-fallback{display:inline-flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:var(--muted)}
-.logo-crest{background:#fff url(assets/showboaters.jpg) 50% 4%/150% auto no-repeat;box-shadow:0 0 0 1.5px var(--gold)}
+.logo-crest{background:#fff url(assets/showboaters.jpg) 50% 4%/150% auto no-repeat;box-shadow:0 0 0 1.5px var(--brand)}
 .story{margin:0;padding:12px 14px 14px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
 .story b{color:var(--text)}
 .note{padding:6px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
@@ -480,19 +482,19 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .idle{margin-top:14px;color:var(--muted);font-size:14px}.idle b{color:var(--text)}
 
 /* Boaters Watch */
-.boaters{margin-top:34px;padding:26px 22px 22px;border:2px solid var(--gold);border-radius:18px;background:linear-gradient(160deg,#16357a,#0d1a3e 55%,#0a1230);box-shadow:0 0 0 6px #5b95ff14,0 24px 60px #000a}
+.boaters{margin-top:34px;padding:26px 22px 22px;border:3px solid var(--hl);border-radius:18px;background:linear-gradient(160deg,#2463d6,#1a4caa 50%,#103684);box-shadow:0 18px 44px #0d2a6640}
 .boaters-top{display:flex;gap:24px;align-items:center}
-.crest-wrap{flex:none;background:#fff;border-radius:18px;padding:14px;box-shadow:0 0 0 3px var(--gold),0 12px 30px #0009}.crest{display:block;width:190px;height:auto}
-.boaters h2{font-size:clamp(30px,5.4vw,54px);color:var(--gold2);margin-top:4px}
+.crest-wrap{flex:none;background:#fff;border-radius:18px;padding:14px;box-shadow:0 0 0 3px var(--hl),0 12px 30px #0a246066}.crest{display:block;width:190px;height:auto}
+.boaters h2{font-size:clamp(30px,5.4vw,54px);color:#fff;margin-top:4px}
 .boaters-blurb{margin:10px 0 12px;color:var(--soft);font-size:17px;max-width:62ch}
 .boaters-record{display:flex;gap:8px 18px;flex-wrap:wrap;color:var(--muted);font-size:14px}
 .boaters-record b{color:var(--text)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:22px}
-.tile{background:#060b1aaa;border:1px solid var(--line);border-radius:12px;padding:14px}
+.tile{background:#0a245c8c;border:1px solid var(--line);border-radius:12px;padding:14px}
 .tile .v{font-family:"Alfa Slab One",serif;font-size:30px;color:var(--gold);line-height:1.1}
 .tile .d{font-size:13px;color:var(--soft);margin-top:4px}
 .boaters-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
-.panel{background:#060b1aaa;border:1px solid var(--line);border-radius:12px;padding:16px}
+.panel{background:#0a245c8c;border:1px solid var(--line);border-radius:12px;padding:16px}
 .panel h3{font-size:18px;margin:0 0 10px;color:var(--text)}
 .path{list-style:none;margin:0;padding:0}
 .path li{display:grid;grid-template-columns:48px 1fr;gap:0 8px;padding:7px 0 7px 14px;border-left:3px solid var(--line);font-size:14px}
@@ -505,9 +507,9 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .odds{list-style:none;margin:0;padding:0}
 .odds li{display:grid;grid-template-columns:minmax(0,1.2fr) 1fr 58px;gap:8px;align-items:center;padding:4px 0;font-size:13px;color:var(--soft)}
 .odds .oname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.odds .bar{height:8px;border-radius:9px;background:#ffffff12;overflow:hidden}
+.odds .bar{height:8px;border-radius:9px;background:#ffffff26;overflow:hidden}
 .odds .bar i{display:block;height:100%;background:var(--wire);border-radius:9px}
-.odds .me{color:var(--gold2);font-weight:700}.odds .me .bar i{background:linear-gradient(90deg,var(--brand),var(--gold2))}
+.odds .me{color:var(--gold2);font-weight:700}.odds .me .bar i{background:linear-gradient(90deg,var(--gold),var(--gold2))}
 .odds .pct{text-align:right;font-variant-numeric:tabular-nums}
 .fine{color:var(--muted);font-size:12px;margin:10px 0 0}
 .bfacts{margin:0;padding-left:18px;color:var(--soft);font-size:14px}
@@ -529,8 +531,8 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .tslot .in{position:absolute;left:0;top:50%;width:22px;border-top:2px solid var(--wire)}
 .game.upcoming{background:var(--bg2)}
 .game.info{background:transparent;border-style:dashed}
-.game.prize{border-color:var(--gold);border-style:solid;background:#5b95ff10}
-.game.prize .game-head{color:var(--gold2);background:#5b95ff1c}
+.game.prize{border-color:var(--brand);border-style:solid;background:#1a4caa0d}
+.game.prize .game-head{color:var(--brand);background:#1a4caa1a}
 .game.champ .row .tname{font-size:16px}
 .tree-label{font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.14em;font-weight:700;font-size:13px;color:var(--muted);margin:16px 0 8px;display:flex;align-items:center;gap:10px}
 .tree-label::after{content:"";flex:1;border-top:1px dashed var(--line)}
@@ -545,7 +547,7 @@ table.standings{width:100%;border-collapse:collapse;min-width:660px}
 .standings td{padding:9px 12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .standings .team{display:flex;align-items:center;gap:10px;font-weight:600}
 .standings tr.cut td{border-top:2px solid var(--gold)}
-.standings tr.me td{background:#5b95ff10}.standings tr.me .team{color:var(--gold2)}
+.standings tr.me td{background:#ffc93c2e}.standings tr.me .team{color:var(--gold2)}
 .standings th.num{text-align:right}
 .st{font-size:12px;font-weight:600}.st.good{color:var(--good)}.st.out{color:var(--bad)}.st.warn{color:var(--teal)}
 .facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
@@ -557,7 +559,7 @@ ul.moves{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-
 .moves li{display:flex;gap:14px;padding:9px 14px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}
 .moves li:first-child{border-top:0}.moves b{color:var(--text)}
 .moves time{color:var(--muted);width:52px;flex:none;font-size:12px;padding-top:2px}
-footer{color:var(--muted);font-size:12px;padding:40px 0 50px;text-align:center}
+footer{color:var(--soft);font-size:12px;padding:34px 0 0;margin-top:50px;text-align:center;background:linear-gradient(180deg,#1a4caa,#0f3484)}
 @media(max-width:640px){.boaters-top{flex-direction:column;text-align:center}.boaters-record{justify-content:center}.boaters{padding:20px 14px}.lineups{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.crest{width:150px}}
 `;
 
@@ -568,7 +570,7 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Downtown Degenerates</title>
 <meta name="description" content="Scores, brackets and proudly biased coverage of the Downtown Degenerates fantasy football league, home of the Show Boaters.">
-<meta name="theme-color" content="#060b1a">
+<meta name="theme-color" content="#1a4caa">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -596,7 +598,7 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}${regSection
 <section id="brackets">
   <h2>The <em>brackets</em></h2>
   <p class="sub">Numbers beside each team are seeds. Weeks 12–14 use regular-season seeds; the playoff bracket uses the seeds earned in those three weeks.</p>
-  <h3 style="--c:var(--gold2)"><span class="dot"></span>Seeding tournament · top 4</h3>
+  <h3 style="--c:var(--brand)"><span class="dot"></span>Seeding tournament · top 4</h3>
   <p class="sub">All four are already in the playoffs. Win twice and you are the 1 seed. Lose once and you get a second chance below.</p>
   ${topBracket}
   <h3 style="--c:var(--teal)"><span class="dot"></span>Play-in · seeds 5–12</h3>
@@ -641,7 +643,7 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}${regSection
 </section>
 
 </main>
-<footer><div class="wrap">Scores and rosters from ESPN Fantasy Football. Brackets are calculated by this site.<br>Boaters coverage is proudly and entirely biased. Title odds and Boaters facts are jokes, not information.</div><div class="bulbs b2" style="margin-top:26px"></div></footer>
+<footer><div class="wrap">Scores and rosters from ESPN Fantasy Football. Brackets are calculated by this site.<br>Boaters coverage is proudly and entirely biased. Title odds and Boaters facts are jokes, not information.</div><div class="bulbs b2" style="margin-top:30px"></div></footer>
 </body>
 </html>
 `;
