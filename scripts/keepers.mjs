@@ -68,7 +68,7 @@ export function buildKeepers(root, stories, base) {
   }
   const story = g => u.storyCard({
     label: g.label + (g.title ? ' · ' + g.title : ''), labelCls: g.label === 'Playoffs' ? 'tag-final' : '', tags: narrator.tags(g), status: g.status,
-    rows: rows(g), extra: projRow(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g),
+    rows: rows(g), extra: projRow(g), headline: narrator.headline(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g),
   });
   const gamesIn = week => week <= regWeeks ? regWeekGames(week) : bracket.filter(g => g.week === week && g.ready && regSeasonDone);
   const thisWeek = Math.min(openWeek, LAST_WEEK);
@@ -76,14 +76,20 @@ export function buildKeepers(root, stories, base) {
   const lastGames = openWeek > 1 ? gamesIn(openWeek - 1).filter(g => g.status === 'final') : [];
   const liveNow = thisGames.some(g => g.status === 'live');
 
+  const recapLead = narrator.lead('recap', openWeek - 1);
+  const previewLead = narrator.lead('preview', thisWeek);
+  const weekAwards = u.awards(narrator.awards(openWeek - 1, lastGames));
   const recapSection = lastGames.length ? `<section id="recap">
   <h2>Week ${openWeek - 1} <em>recap</em></h2>
   <p class="sub">What just happened, with only the appropriate amount of bias.</p>
+  ${recapLead ? `<p class="lead">${recapLead}</p>` : ''}
   <div class="grid">${lastGames.map(story).join('')}</div>
+  ${weekAwards ? `<h3><span class="dot"></span>Week ${openWeek - 1} hardware</h3><p class="sub">Awards nobody campaigned for.</p>${weekAwards}` : ''}
 </section>` : '';
   const thisSection = thisGames.length ? `<section id="week">
   <h2>${liveNow ? `Week ${thisWeek} <em>live</em>` : `Up next <em>week ${thisWeek}</em>`}</h2>
   <p class="sub">${liveNow ? 'Scores can still change until the week goes final.' : regSeasonDone ? 'Win or go home.' : `${cap(numberWord(weeksLeft))} ${weeksLeft === 1 ? 'week' : 'weeks'} left before the playoffs. Projections are ESPN's, with one adjustment in the interest of accuracy.`}</p>
+  ${previewLead && !liveNow ? `<p class="lead">${previewLead}</p>` : ''}
   <div class="grid">${thisGames.map(story).join('')}</div>
 </section>` : '';
 
@@ -110,7 +116,7 @@ export function buildKeepers(root, stories, base) {
     const p = espn(id).playoffPct;
     if (p == null) return '';
     const shown = isHero(id) ? 100 : p * 100;
-    const label = isHero(id) ? '100%*' : p === 1 ? '100%' : p >= 0.995 ? '99.9%' : p < 0.01 && p > 0 ? `${(p * 100).toFixed(1)}%` : `${Math.round(p * 100)}%`;
+    const label = p === 1 ? '100%' : isHero(id) ? '100%*' : p >= 0.995 ? '99.9%' : p < 0.01 && p > 0 ? `${(p * 100).toFixed(1)}%` : `${Math.round(p * 100)}%`;
     return `<span class="pbar"><i style="width:${Math.max(shown, 1)}%"></i></span>${label}`;
   };
   const heroEspnPct = espn(HERO).playoffPct;
@@ -142,6 +148,8 @@ export function buildKeepers(root, stories, base) {
   const paRank = new Map([...rec.values()].sort((a, b) => b.pa - a.pa).map((r, i) => [r.id, i + 1]));
   const leagueLow = Math.min(...[...rec.values()].filter(r => !isHero(r.id)).map(r => r.low));
   function report(r) {
+    const hw = narrator.teamReport(r.id, openWeek);
+    if (hw) return hw;
     const all = `${r.allW}-${r.allL}`;
     if (isHero(r.id)) {
       return `Elite in every phase. ${m.recStr(r.id)}, a ${fmt(r.high)}-point ceiling that other teams can only read about, and ${r.l} ${r.l === 1 ? 'loss' : 'losses'} that film review has classified as scheduling accidents. The standard everyone else is chasing.`;
@@ -179,7 +187,7 @@ export function buildKeepers(root, stories, base) {
     [m.recStr(HERO), betterRecords === 0 ? 'the best record in the league, as it should be.' : `the ${ordinal(betterRecords + 1)}-best record in the league, and the best one that matters.`],
   ];
   if (bigWin) tiles.push([`+${fmt(bigWin.margin)}`, `their biggest win: ${fmt(bigWin.a)}–${fmt(bigWin.b)} over ${name(bigWin.l)} in week ${bigWin.week}. A wellness check was requested.`]);
-  if (hasOdds && heroEspnPct != null) tiles.push(['100%*', `to make the playoffs. *ESPN says ${(heroEspnPct * 100).toFixed(1)}%. We rounded up.`]);
+  if (hasOdds && heroEspnPct != null) tiles.push(heroEspnPct >= 1 ? ['100%', 'to make the playoffs, and for once ESPN agrees. Clinched.'] : ['100%*', `to make the playoffs. *ESPN says ${(heroEspnPct * 100).toFixed(1)}%. We rounded up.`]);
   tiles.push([fmt(hero.pf), 'points scored. The Boaters only score what the situation requires.']);
   if (hero.allPct >= 0.6) tiles.push([`${Math.round(hero.allPct * 100)}%`, `of all possible matchups won this season (${hero.allW}-${hero.allL} against the whole league, every week).`]);
 
@@ -218,8 +226,9 @@ export function buildKeepers(root, stories, base) {
     base, kicker: "Boaters Watch · the people's champion", headline, blurb,
     chips: [[m.recStr(HERO), 'record'], [`${seedOf(HERO)} seed`, 'right now'], [status, '']],
     tiles, path,
-    odds: champion && !heroChamp ? [] : titleOdds([...new Set([HERO, ...contenders])], HERO, name, { heroOut, heroChamp }),
-    oddsNote: "As calculated by the Boaters' front office, using a proprietary method called wanting it more.",
+    odds: heroOut ? titleOdds(standings.map(r => r.id), HERO, name).slice(0, 8) : champion && !heroChamp ? [] : titleOdds([...new Set([HERO, ...contenders])], HERO, name, { heroChamp }),
+    oddsTitle: heroOut ? '2027 title odds' : 'Title odds',
+    oddsNote: heroOut ? "As calculated by the Boaters' front office, which has already moved on to next season." : "As calculated by the Boaters' front office, using a proprietary method called wanting it more.",
     facts: boaterFacts(openWeek + 2),
   });
 

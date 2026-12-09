@@ -138,10 +138,10 @@ export function ui(model, base) {
       <tr class="bench"><td class="slot">BN</td><td>Left on the bench</td><td class="num">${fmt(benchPts)}</td></tr></table></div>`;
   };
   // A game with its write-up.
-  const storyCard = ({ label, labelCls = '', tags = [], status, rows, text, extra = '', week, a, b, hero }) => `<article class="story-card ${hero ? 'hero-game' : ''}">
+  const storyCard = ({ label, labelCls = '', tags = [], status, rows, headline = '', text, extra = '', week, a, b, hero }) => `<article class="story-card ${hero ? 'hero-game' : ''}">
     <div class="story-head"><span class="tag ${labelCls}">${esc(label)}</span><span class="tags">${tags.map(t => `<span class="chip chip-tag ${t.startsWith('Boaters') ? 'chip-hero' : ''}">${esc(t)}</span>`).join('')}${statusChip(status)}</span></div>
     ${rows}${extra}
-    <p class="story">${text}</p>
+    ${headline ? `<h3 class="hl">${headline}</h3>` : ''}<p class="story">${text}</p>
     ${status === 'upcoming' ? '' : `<details><summary>Starting lineups</summary><div class="lineups">${lineupTable(week, a)}${lineupTable(week, b)}</div></details>`}
   </article>`;
   const gameCard = ({ title = '', status = 'upcoming', rows, note = '', hero = false }) => `<div class="game ${status} ${hero ? 'hero-game' : ''}">
@@ -169,11 +169,13 @@ export function ui(model, base) {
       return `<li><time>${dateFmt.format(new Date(t.date))}</time><span>${text}</span></li>`;
     }).join('');
   };
-  return { logo, row, statusChip, lineupTable, storyCard, gameCard, infoCard, tree, moves };
+  // The weekly awards strip.
+  const awards = list => list.length ? `<div class="facts awards">${list.map(a => `<div class="fact"><div class="k">${esc(a.title)}</div><div class="v">${a.who}</div><div class="d">${a.text}</div></div>`).join('')}</div>` : '';
+  return { logo, row, statusChip, lineupTable, storyCard, gameCard, infoCard, tree, moves, awards };
 }
 
 // The Showboaters' own panel, used on both league pages.
-export function boatersBlock({ base, kicker, headline, blurb, chips, tiles, path, odds, oddsNote, facts }) {
+export function boatersBlock({ base, kicker, headline, blurb, chips, tiles, path, odds, oddsTitle = 'Title odds', oddsNote, facts }) {
   return `<section id="boaters" class="boaters">
   <div class="boaters-top">
     <div class="crest-wrap"><img class="crest" src="${base}assets/showboaters.jpg" alt="Showboaters logo" width="604" height="536"></div>
@@ -187,7 +189,7 @@ export function boatersBlock({ base, kicker, headline, blurb, chips, tiles, path
   <div class="tiles">${tiles.map(([v, d]) => `<div class="tile"><div class="v">${esc(v)}</div><div class="d">${esc(d)}</div></div>`).join('')}</div>
   <div class="boaters-cols">
     <div class="panel"><h3>Drive to the title</h3><ol class="path">${path.map(p => `<li class="${p.state}"><span class="wk">Wk ${p.week}</span><span class="what">${esc(p.label)}</span><span class="detail">${esc(p.detail ?? '')}</span></li>`).join('')}</ol></div>
-    <div class="panel"><h3>Title odds</h3>
+    <div class="panel"><h3>${esc(oddsTitle)}</h3>
       <ul class="odds">${odds.map(o => `<li class="${o.me ? 'me' : ''}"><span class="oname">${esc(o.name)}</span><span class="bar"><i style="width:${Math.max(o.pct, 1.5)}%"></i></span><span class="pct">${o.pct >= 10 ? o.pct.toFixed(1) : o.pct.toFixed(2)}%</span></li>`).join('')}</ul>
       <p class="fine">${esc(oddsNote)}</p>
     </div>
@@ -280,6 +282,14 @@ h4{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .proj b{color:var(--text)}.proj .boost{color:var(--boat2)}
 .story{margin:0;padding:12px 14px 14px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
 .story b{color:var(--text)}
+.hl{display:block;font-size:23px;line-height:1.08;margin:0;padding:14px 14px 0;border-top:1px solid var(--line);color:#fff;font-style:italic}
+.hl+.story{border-top:0;padding-top:8px}
+.lead{font-size:17px;line-height:1.6;color:var(--soft);border-left:4px solid var(--turf2);padding:2px 0 2px 16px;margin:0 0 22px;max-width:82ch}
+.lead b{color:var(--text)}
+.awards{margin-top:14px}
+.awards .fact{border-top:4px solid var(--flag)}
+.awards .v{font-size:23px;line-height:1.12;margin:6px 0 6px;color:#fff}
+.awards .d b{color:var(--text)}
 .note{padding:6px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}
 details{border-top:1px solid var(--line)}
 summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var(--muted)}

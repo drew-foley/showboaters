@@ -4,7 +4,7 @@
 //   Weeks 12-14  seeds 1-4 play a double-elimination tournament for playoff seeding;
 //                seeds 5-12 play single elimination for the last two playoff spots.
 //   Weeks 15-17  six-team bracket, seeds 1 and 2 on a bye in week 15. Fixed bracket, no reseeding.
-import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, LAST_WEEK } from './lib/core.mjs';
+import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, ordinal, LAST_WEEK } from './lib/core.mjs';
 import { createNarrator } from './lib/narrative.mjs';
 
 export function buildDegenerates(root, stories, base) {
@@ -125,7 +125,7 @@ export function buildDegenerates(root, stories, base) {
   const LABEL = { top: 'Seeding tournament', playin: 'Play-in', final: 'Playoffs' };
   const story = g => u.storyCard({
     label: LABEL[g.bracket] + (g.title ? ' · ' + g.title : ''), labelCls: `tag-${g.bracket}`, tags: narrator.tags(g), status: g.status,
-    rows: gameRow(g, 'a') + gameRow(g, 'b'), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g),
+    rows: gameRow(g, 'a') + gameRow(g, 'b'), headline: narrator.headline(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g),
   });
   const thisWeek = Math.min(openWeek, LAST_WEEK);
   const thisGames = regSeasonDone && openWeek <= LAST_WEEK ? games.filter(g => g.week === thisWeek && g.ready) : [];
@@ -134,14 +134,20 @@ export function buildDegenerates(root, stories, base) {
   const inThis = new Set(thisGames.flatMap(g => [g.aTeam, g.bTeam]));
   const resting = thisGames.length ? data.teams.filter(t => !inThis.has(t.id) && !eliminated.has(t.id)) : [];
 
+  const recapLead = narrator.lead('recap', openWeek - 1);
+  const previewLead = narrator.lead('preview', thisWeek);
+  const weekAwards = u.awards(narrator.awards(openWeek - 1, lastGames));
   const recapSection = lastGames.length ? `<section id="recap">
   <h2>Week ${openWeek - 1} <em>recap</em></h2>
   <p class="sub">What just happened, with only the appropriate amount of bias.</p>
+  ${recapLead ? `<p class="lead">${recapLead}</p>` : ''}
   <div class="grid">${lastGames.map(story).join('')}</div>
+  ${weekAwards ? `<h3><span class="dot"></span>Week ${openWeek - 1} hardware</h3><p class="sub">Awards nobody campaigned for.</p>${weekAwards}` : ''}
 </section>` : '';
   const thisSection = thisGames.length ? `<section id="week">
   <h2>${liveNow ? `Week ${thisWeek} <em>live</em>` : `Up next <em>week ${thisWeek}</em>`}</h2>
   <p class="sub">${liveNow ? 'Scores can still change until the week goes final.' : 'What is at stake, and who should be nervous.'}</p>
+  ${previewLead && !liveNow ? `<p class="lead">${previewLead}</p>` : ''}
   <div class="grid">${thisGames.map(story).join('')}</div>
   ${resting.length ? `<p class="idle">Not playing in week ${thisWeek}: ${resting.map(t => `<b>${esc(t.name)}</b>`).join(', ')}.</p>` : ''}
 </section>` : '';
@@ -161,6 +167,9 @@ export function buildDegenerates(root, stories, base) {
 
   const tiles = [];
   if (heroLatest) tiles.push([fmt(heroLatest.pts), heroLatest.week === heroHigh.week ? `points in week ${heroLatest.week}, their best of the season. They are peaking on schedule.` : `points in week ${heroLatest.week}. The season high of ${fmt(heroHigh.pts)} remains available on request.`]);
+  const totals = data.teams.map(t => ({ id: t.id, total: heroScores.reduce((s, x) => s + pts(x.week, t.id), 0) })).sort((a, b) => b.total - a.total);
+  const totalRank = totals.findIndex(t => t.id === HERO) + 1;
+  if (heroScores.length > gamesPlayed && totalRank <= 3) tiles.push([ordinal(totalRank), `in total points across the whole league this season${totalRank > 1 ? `, ${fmt(totals[0].total - totals[totalRank - 1].total)} behind first` : ''}. ${heroOut ? 'The bracket has been referred to the competition committee.' : 'The numbers have always known.'}`]);
   if (gamesPlayed) tiles.push([fmt(hero.pf), `regular-season points, more than ${outscored} of the other ${data.teams.length - 1} teams.`]);
   if (closeLosses.length >= 2) tiles.push([fmt(closeLosses.reduce((s, x) => s + x, 0)), `total points decided ${closeLosses.length} of their losses. The Boaters were a rounding error from ${hero.w + closeLosses.length}-${hero.l - closeLosses.length}.`]);
   if (gamesPlayed && hero.allPct >= 0.6) tiles.push([`${Math.round(hero.allPct * 100)}%`, `of all possible matchups won this season (${hero.allW}-${hero.allL} against the whole league, every week).`]);
@@ -198,8 +207,9 @@ export function buildDegenerates(root, stories, base) {
     base, kicker: "Boaters Watch · the people's champion", headline, blurb,
     chips: [[m.recStr(HERO), 'regular season'], ...(playoffWins + playoffLosses ? [[`${playoffWins}-${playoffLosses}`, 'since week 12']] : []), [status, '']],
     tiles, path,
-    odds: champion && !heroChamp ? [] : titleOdds(contenders, HERO, name, { heroOut, heroChamp }),
-    oddsNote: "As calculated by the Boaters' front office, using a proprietary method called wanting it more.",
+    odds: heroOut ? titleOdds(standings.map(r => r.id), HERO, name).slice(0, 8) : champion && !heroChamp ? [] : titleOdds(contenders, HERO, name, { heroChamp }),
+    oddsTitle: heroOut ? '2027 title odds' : 'Title odds',
+    oddsNote: heroOut ? "As calculated by the Boaters' front office, which has already moved on to next season." : "As calculated by the Boaters' front office, using a proprietary method called wanting it more.",
     facts: boaterFacts(openWeek),
   });
 
