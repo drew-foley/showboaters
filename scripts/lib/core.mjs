@@ -358,6 +358,7 @@ summary{cursor:pointer;padding:9px 14px;font-size:12px;font-weight:700;color:var
 .game.prize .game-head{color:var(--flag);background:#ffd21f1c}
 .tree-label{font-family:"Barlow Condensed",sans-serif;text-transform:uppercase;letter-spacing:.14em;font-weight:700;font-size:13px;color:var(--muted);margin:16px 0 8px;display:flex;align-items:center;gap:10px}
 .tree-label::after{content:"";flex:1;border-top:1px dashed var(--line)}
+.third{max-width:660px}
 
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
 .rule{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:8px;padding:14px 16px}

@@ -4,6 +4,7 @@
 //   Weeks 12-14  seeds 1-4 play a double-elimination tournament for playoff seeding;
 //                seeds 5-12 play single elimination for the last two playoff spots.
 //   Weeks 15-17  six-team bracket, seeds 1 and 2 on a bye in week 15. Fixed bracket, no reseeding.
+//                The semifinal losers play each other in week 17 for third place.
 import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, ordinal, LAST_WEEK } from './lib/core.mjs';
 import { createNarrator } from './lib/narrative.mjs';
 
@@ -29,13 +30,15 @@ export function buildDegenerates(root, stories, base) {
 
     { id: 'F1', bracket: 'final', week: 15, title: 'Quarterfinal', a: { l: 'T4', ps: 4, ph: '4 seed' }, b: { w: 'P7', ps: 5, ph: '5 seed' }, win: 'faces the 1 seed in the semifinals', lose: 'is eliminated' },
     { id: 'F2', bracket: 'final', week: 15, title: 'Quarterfinal', a: { l: 'T5', ps: 3, ph: '3 seed' }, b: { l: 'P7', ps: 6, ph: '6 seed' }, win: 'faces the 2 seed in the semifinals', lose: 'is eliminated' },
-    { id: 'F3', bracket: 'final', week: 16, title: 'Semifinal', a: { w: 'T3', ps: 1, ph: '1 seed' }, b: { w: 'F1', ph: 'Winner of 4 v 5' }, win: 'plays for the championship', lose: 'is eliminated' },
-    { id: 'F4', bracket: 'final', week: 16, title: 'Semifinal', a: { w: 'T5', ps: 2, ph: '2 seed' }, b: { w: 'F2', ph: 'Winner of 3 v 6' }, win: 'plays for the championship', lose: 'is eliminated' },
+    { id: 'F3', bracket: 'final', week: 16, title: 'Semifinal', a: { w: 'T3', ps: 1, ph: '1 seed' }, b: { w: 'F1', ph: 'Winner of 4 v 5' }, win: 'plays for the championship', lose: 'plays for third place' },
+    { id: 'F4', bracket: 'final', week: 16, title: 'Semifinal', a: { w: 'T5', ps: 2, ph: '2 seed' }, b: { w: 'F2', ph: 'Winner of 3 v 6' }, win: 'plays for the championship', lose: 'plays for third place' },
     { id: 'F5', bracket: 'final', week: 17, title: 'Championship', a: { w: 'F3', ph: 'Semifinal winner' }, b: { w: 'F4', ph: 'Semifinal winner' }, win: 'is the league champion', lose: 'finishes second' },
+    { id: 'F6', bracket: 'final', week: 17, title: 'Third place', a: { l: 'F3', ph: 'Semifinal loser' }, b: { l: 'F4', ph: 'Semifinal loser' }, win: 'finishes third', lose: 'finishes fourth' },
   ];
   const byId = new Map(games.map(g => [g.id, g]));
   const playoffSeed = new Map(); // teamId -> seed in the final six-team bracket
-  const eliminated = new Map(); // teamId -> week knocked out
+  const eliminated = new Map(); // teamId -> week knocked out of the title race
+  const place = new Map(); // teamId -> final finishing place, for the top four
   let champion = null;
 
   function resolveSlot(slot) {
@@ -60,12 +63,13 @@ export function buildDegenerates(root, stories, base) {
       const aWins = g.tie ? seedOf(g.aTeam) < seedOf(g.bTeam) : g.aPts > g.bPts;
       g.winner = aWins ? g.aTeam : g.bTeam;
       g.loser = aWins ? g.bTeam : g.aTeam;
-      if (g.lose === 'is eliminated') eliminated.set(g.loser, g.week);
+      if (g.lose === 'is eliminated' || g.id === 'F3' || g.id === 'F4') eliminated.set(g.loser, g.week);
       if (g.id === 'T3') playoffSeed.set(g.winner, 1);
       if (g.id === 'T4') playoffSeed.set(g.loser, 4);
       if (g.id === 'T5') { playoffSeed.set(g.winner, 2); playoffSeed.set(g.loser, 3); }
       if (g.id === 'P7') { playoffSeed.set(g.winner, 5); playoffSeed.set(g.loser, 6); }
-      if (g.id === 'F5') champion = g.winner;
+      if (g.id === 'F5') { champion = g.winner; place.set(g.winner, 1); place.set(g.loser, 2); }
+      if (g.id === 'F6') { place.set(g.winner, 3); place.set(g.loser, 4); }
     }
   }
   const clinched = new Set();
@@ -75,13 +79,17 @@ export function buildDegenerates(root, stories, base) {
   function teamStatus(id) {
     if (!regSeasonDone) return { cls: '', text: 'Regular season' };
     if (champion === id) return { cls: 'good', text: 'Champion' };
+    const pl = place.get(id), f6 = byId.get('F6');
+    if (pl) return isHero(id) ? { cls: 'good', text: pl === 3 ? 'Third place, first in merit' : 'Robbed' } : { cls: pl <= 3 ? 'good' : 'meh', text: ['', '', 'Runner-up', 'Finished third', 'Finished fourth'][pl] };
+    if (f6.ready && (f6.aTeam === id || f6.bTeam === id)) return { cls: 'warn', text: 'Playing for third place' };
     if (eliminated.has(id)) return isHero(id) ? { cls: 'good', text: `Robbed in week ${eliminated.get(id)}` } : { cls: 'out', text: `Eliminated in week ${eliminated.get(id)}` };
     if (playoffSeed.has(id)) return { cls: 'good', text: `Playoff ${playoffSeed.get(id)} seed` };
     if (clinched.has(id)) return { cls: 'good', text: seedOf(id) <= 4 ? 'In the playoffs, playing for seeding' : 'Clinched a playoff spot' };
     return { cls: 'warn', text: 'Alive in the play-in' };
   }
 
-  const narrator = createNarrator(m, stories);
+  // In the final bracket, quote the seeds earned in weeks 12-14 rather than regular-season seeds.
+  const narrator = createNarrator(m, stories, { seedFor: (g, id) => (g.bracket === 'final' ? playoffSeed.get(id) : null) ?? seedOf(id) });
 
   // ---------- Cards ----------
   const displaySeed = (g, id, slot) => slot.ps ?? (g.bracket === 'final' ? (playoffSeed.get(id) ?? seedOf(id)) : seedOf(id));
@@ -121,6 +129,13 @@ export function buildDegenerates(root, stories, base) {
     { title: 'Week 17 · championship', flag: flag(17), solo: true, slots: [G('F5')] },
     { title: 'Champion', slots: [u.infoCard('League champion', '', slotRow(champion, '', 'To be decided'), 'prize')] },
   ]);
+
+  // Third place: the two semifinal losers meet in week 17.
+  const third = byId.get('F6');
+  const thirdTree = `<div class="tree-label">Third place</div><div class="third">${u.tree([
+    { title: 'Week 16 losers', solo: true, slots: [u.infoCard('Semifinal losers', '', slotRow(third.aTeam, '', 'Semifinal loser') + slotRow(third.bTeam, '', 'Semifinal loser'), 'drop')] },
+    { title: 'Week 17 · third place', flag: flag(17), slots: [G('F6')] },
+  ])}</div>`;
 
   const LABEL = { top: 'Seeding tournament', playin: 'Play-in', final: 'Playoffs' };
   const story = g => u.storyCard({
@@ -239,7 +254,7 @@ export function buildDegenerates(root, stories, base) {
   const phase = !regSeasonDone ? `Week ${cur} of the regular season`
     : champion ? `${name(champion)} are the ${data.season} champions`
     : thisWeek <= 14 ? `Week ${thisWeek} · seeding tournament and play-in · round ${thisWeek - 11} of 3`
-    : thisWeek === 15 ? 'Week 15 · playoff quarterfinals' : thisWeek === 16 ? 'Week 16 · playoff semifinals' : 'Week 17 · the championship';
+    : thisWeek === 15 ? 'Week 15 · playoff quarterfinals' : thisWeek === 16 ? 'Week 16 · playoff semifinals' : 'Week 17 · championship and third-place game';
   const outList = [...eliminated.keys()].filter(id => !isHero(id));
   const lede = !regSeasonDone ? ''
     : champion ? `<b>${esc(name(champion))}</b> won it all.`
@@ -259,8 +274,9 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
   <p class="sub">Single elimination for the last two playoff spots. Win twice and you are in; the week 14 game only decides who is the 5 seed and who is the 6.</p>
   ${playinBracket}
   <h3 style="--c:var(--orange)"><span class="dot"></span>The playoffs · weeks 15–17</h3>
-  <p class="sub">Six teams, fixed bracket, no reseeding.</p>
+  <p class="sub">Six teams, fixed bracket, no reseeding. The semifinal losers play for third place in week 17.</p>
   ${finalBracket}
+  ${thirdTree}
 </section>
 
 <section id="format">
@@ -270,7 +286,7 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
     <div class="rule" style="--c:var(--muted)"><h4>Weeks 1–11</h4><p>Everyone plays everyone exactly once. Seeds are set by record, with total points scored as the tiebreaker.</p></div>
     <div class="rule" style="--c:var(--flag)"><h4>Weeks 12–14 · top 4</h4><p>A double-elimination tournament for seeding. Win twice and you are the 1 seed. The week 14 winner is the 2 seed and the loser is the 3 seed. Lose twice by week 13 and you are the 4 seed.</p></div>
     <div class="rule" style="--c:var(--sky)"><h4>Weeks 12–14 · bottom 8</h4><p>Single elimination. The two teams left after week 13 take the last playoff spots, then play in week 14 for the 5 seed.</p></div>
-    <div class="rule" style="--c:var(--orange)"><h4>Weeks 15–17</h4><p>Week 15: 4 v 5 and 3 v 6, with the 1 and 2 seeds on a bye. Week 16: the 1 seed plays the 4 v 5 winner and the 2 seed plays the 3 v 6 winner. Week 17: the championship.</p></div>
+    <div class="rule" style="--c:var(--orange)"><h4>Weeks 15–17</h4><p>Week 15: 4 v 5 and 3 v 6, with the 1 and 2 seeds on a bye. Week 16: the 1 seed plays the 4 v 5 winner and the 2 seed plays the 3 v 6 winner. Week 17: the championship, plus a third-place game between the two semifinal losers.</p></div>
   </div>
 </section>
 

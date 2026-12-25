@@ -18,9 +18,11 @@ function hash(str) {
 // A game is { id, week, aTeam, bTeam, aPts, bPts, status, winner?, win?, lose? }.
 // win/lose are optional phrases for what the result means ("is eliminated").
 // after(g) may return an extra closing sentence, such as the teams' new records.
-export function createNarrator(model, stories, { after } = {}) {
+// seedFor(g, id) may give the seed to quote for a team in a particular game.
+export function createNarrator(model, stories, { after, seedFor } = {}) {
   const { name, seedOf, starters, bench, regMeeting, pts, heroId, slug } = model;
   const season = model.data.season;
+  const seed = (g, id) => seedFor?.(g, id) ?? seedOf(id);
   const used = new Map();
   // Deterministic choice that skips phrases already used on this page.
   function pick(pool, key) {
@@ -46,11 +48,12 @@ export function createNarrator(model, stories, { after } = {}) {
     const wStar = byPts(w)[0];
     const lDud = byPts(l).filter(p => p.pos !== 16 && p.pos !== 5).at(-1);
     const lBench = [...bench(g.week, l)].sort((x, y) => y.pts - x.pts)[0];
-    return { w, l, wp, lp, margin: wp - lp, upset: seedOf(w) - seedOf(l) >= 2, wStar, lDud, lBench };
+    const ws = seed(g, w), ls = seed(g, l);
+    return { w, l, wp, lp, ws, ls, margin: wp - lp, upset: ws - ls >= 2, wStar, lDud, lBench };
   }
   const vars = (f, bold = true) => ({
     W: bold ? B(f.w) : esc(name(f.w)), L: bold ? B(f.l) : esc(name(f.l)),
-    wp: fmt(f.wp), lp: fmt(f.lp), m: fmt(f.margin), ws: seedOf(f.w), ls: seedOf(f.l),
+    wp: fmt(f.wp), lp: fmt(f.lp), m: fmt(f.margin), ws: f.ws, ls: f.ls,
   });
 
   // ---------- Recaps ----------
@@ -185,7 +188,7 @@ export function createNarrator(model, stories, { after } = {}) {
       return parts.join(' ');
     }
     parts.push(pick(LEAD, key));
-    parts.push(`${B(g.aTeam)}, the ${seedOf(g.aTeam)} seed, against ${B(g.bTeam)}, the ${seedOf(g.bTeam)} seed.`);
+    parts.push(`${B(g.aTeam)}, the ${seed(g, g.aTeam)} seed, against ${B(g.bTeam)}, the ${seed(g, g.bTeam)} seed.`);
     if (met) parts.push(`They met in week ${met.week} and ${esc(name(met.winner))} won ${fmt(met.wp)}–${fmt(met.lp)}.`);
     const la = pts(g.week - 1, g.aTeam), lb = pts(g.week - 1, g.bTeam);
     if (la > 0 && lb > 0) {

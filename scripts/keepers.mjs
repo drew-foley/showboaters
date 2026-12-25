@@ -1,5 +1,6 @@
 // Keepers and Sleepers page. A standard ESPN league: 14-week regular season, then a
 // six-team playoff in weeks 15-17 with the top two seeds on a bye and no reseeding.
+// The semifinal losers play each other in week 17 for third place.
 import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, ordinal, LAST_WEEK } from './lib/core.mjs';
 import { createNarrator } from './lib/narrative.mjs';
 
@@ -29,21 +30,26 @@ export function buildKeepers(root, stories, base) {
   const bracket = [
     { id: 'F1', week: 15, title: 'Quarterfinal', a: { seed: 4 }, b: { seed: 5 }, win: 'faces the 1 seed in the semifinals', lose: 'is eliminated' },
     { id: 'F2', week: 15, title: 'Quarterfinal', a: { seed: 3 }, b: { seed: 6 }, win: 'faces the 2 seed in the semifinals', lose: 'is eliminated' },
-    { id: 'F3', week: 16, title: 'Semifinal', a: { seed: 1 }, b: { w: 'F1', ph: 'Winner of 4 v 5' }, win: 'plays for the championship', lose: 'is eliminated' },
-    { id: 'F4', week: 16, title: 'Semifinal', a: { seed: 2 }, b: { w: 'F2', ph: 'Winner of 3 v 6' }, win: 'plays for the championship', lose: 'is eliminated' },
+    { id: 'F3', week: 16, title: 'Semifinal', a: { seed: 1 }, b: { w: 'F1', ph: 'Winner of 4 v 5' }, win: 'plays for the championship', lose: 'plays for third place' },
+    { id: 'F4', week: 16, title: 'Semifinal', a: { seed: 2 }, b: { w: 'F2', ph: 'Winner of 3 v 6' }, win: 'plays for the championship', lose: 'plays for third place' },
     { id: 'F5', week: 17, title: 'Championship', a: { w: 'F3', ph: 'Semifinal winner' }, b: { w: 'F4', ph: 'Semifinal winner' }, win: 'is the league champion', lose: 'finishes second' },
+    { id: 'F6', week: 17, title: 'Third place', a: { l: 'F3', ph: 'Semifinal loser' }, b: { l: 'F4', ph: 'Semifinal loser' }, win: 'finishes third', lose: 'finishes fourth' },
   ];
   const byId = new Map(bracket.map(g => [g.id, g]));
-  const eliminated = new Map();
+  const eliminated = new Map(); // teamId -> week knocked out of the title race
+  const place = new Map(); // teamId -> final finishing place, for the top four
   let champion = null;
   for (const g of bracket) {
-    const res = slot => slot.seed ? seedTeam(slot.seed) : byId.get(slot.w).winner ?? null;
+    const res = slot => slot.seed ? seedTeam(slot.seed) : (slot.w ? byId.get(slot.w).winner : byId.get(slot.l).loser) ?? null;
     g.aTeam = res(g.a); g.bTeam = res(g.b);
     g.ready = g.aTeam != null && g.bTeam != null;
     g.status = 'upcoming'; g.label = 'Playoffs';
     if (!g.ready || !regSeasonDone) continue;
     finish(g);
-    if (g.status === 'final') { eliminated.set(g.loser, g.week); if (g.id === 'F5') champion = g.winner; }
+    if (g.status !== 'final') continue;
+    if (g.id === 'F6') { place.set(g.winner, 3); place.set(g.loser, 4); continue; }
+    eliminated.set(g.loser, g.week);
+    if (g.id === 'F5') { champion = g.winner; place.set(g.winner, 1); place.set(g.loser, 2); }
   }
   if (regSeasonDone) for (const r of standings.slice(SPOTS)) eliminated.set(r.id, regWeeks);
 
@@ -88,7 +94,7 @@ export function buildKeepers(root, stories, base) {
 </section>` : '';
   const thisSection = thisGames.length ? `<section id="week">
   <h2>${liveNow ? `Week ${thisWeek} <em>live</em>` : `Up next <em>week ${thisWeek}</em>`}</h2>
-  <p class="sub">${liveNow ? 'Scores can still change until the week goes final.' : regSeasonDone ? 'Win or go home.' : `${cap(numberWord(weeksLeft))} ${weeksLeft === 1 ? 'week' : 'weeks'} left before the playoffs. Projections are ESPN's, with one adjustment in the interest of accuracy.`}</p>
+  <p class="sub">${liveNow ? 'Scores can still change until the week goes final.' : regSeasonDone ? (thisWeek === 17 ? 'One game for the trophy, one for third place.' : 'Win or go home.') : `${cap(numberWord(weeksLeft))} ${weeksLeft === 1 ? 'week' : 'weeks'} left before the playoffs. Projections are ESPN's, with one adjustment in the interest of accuracy.`}</p>
   ${previewLead && !liveNow ? `<p class="lead">${previewLead}</p>` : ''}
   <div class="grid">${thisGames.map(story).join('')}</div>
 </section>` : '';
@@ -99,6 +105,9 @@ export function buildKeepers(root, stories, base) {
   const clinchedSet = new Set(data.teams.filter(t => /PLAYOFF|BYE|DIVISION/i.test(t.clinch ?? '') || t.playoffPct === 1).map(t => t.id));
   function outlook(id) {
     if (champion === id) return { cls: 'good', text: 'Champion' };
+    const pl = place.get(id), f6 = byId.get('F6');
+    if (pl) return isHero(id) ? { cls: 'good', text: pl === 3 ? 'Third place, first in merit' : 'Robbed' } : { cls: pl <= 3 ? 'good' : 'meh', text: ['', '', 'Runner-up', 'Finished third', 'Finished fourth'][pl] };
+    if (regSeasonDone && f6.ready && (f6.aTeam === id || f6.bTeam === id)) return isHero(id) ? { cls: 'good', text: 'Robbed, with one game left' } : { cls: 'warn', text: 'Playing for third place' };
     if (eliminated.has(id)) return isHero(id) ? { cls: 'good', text: 'Robbed' } : { cls: 'out', text: regSeasonDone && eliminated.get(id) === regWeeks ? 'Missed the playoffs' : `Eliminated in week ${eliminated.get(id)}` };
     if (regSeasonDone) return { cls: 'good', text: `In the playoffs as the ${seedOf(id)} seed` };
     if (isHero(id)) return { cls: 'good', text: clinchedSet.has(id) ? 'Clinched, obviously' : 'A formality' };
@@ -131,9 +140,16 @@ export function buildKeepers(root, stories, base) {
     { title: 'Champion', slots: [u.infoCard('League champion', '', u.row({ id: champion, placeholder: 'To be decided' }), 'prize')] },
   ]);
 
+  // Third place: the two semifinal losers meet in week 17.
+  const third = byId.get('F6');
+  const thirdTree = `<div class="tree-label">Third place</div><div class="third">${u.tree([
+    { title: 'Week 16 losers', solo: true, slots: [u.infoCard('Semifinal losers', '', u.row({ id: regSeasonDone ? third.aTeam : null, placeholder: 'Semifinal loser' }) + u.row({ id: regSeasonDone ? third.bTeam : null, placeholder: 'Semifinal loser' }), 'drop')] },
+    { title: 'Week 17 · third place', flag: flag(17), slots: [BG('F6')] },
+  ])}</div>`;
+
   const pictureSection = `<section id="playoffs">
   <h2>Playoff <em>${regSeasonDone ? 'bracket' : 'picture'}</em></h2>
-  <p class="sub">${regSeasonDone ? 'Six teams, top two seeds on a bye, no reseeding.' : `Six teams make it and the top two get a week 15 bye. The yellow line is the cut. Odds are ESPN's simulation${hasOdds ? ', with one correction' : ''}.`}</p>
+  <p class="sub">${regSeasonDone ? 'Six teams, top two seeds on a bye, no reseeding. The semifinal losers play for third place in week 17.' : `Six teams make it and the top two get a week 15 bye. The yellow line is the cut. Odds are ESPN's simulation${hasOdds ? ', with one correction' : ''}.`}</p>
   ${regSeasonDone ? '' : `<div class="tablewrap"><table class="standings">
     <thead><tr><th>Seed</th><th>Team</th><th>Record</th><th class="num">Points for</th>${hasOdds ? '<th>Playoff odds</th><th>Projected finish</th>' : ''}<th>Outlook</th></tr></thead>
     <tbody>${standings.map(r => { const o = outlook(r.id), t = espn(r.id); return `<tr class="${r.seed === SPOTS + 1 ? 'cut' : ''} ${isHero(r.id) ? 'me' : ''}"><td>${r.seed}</td><td><span class="team">${u.logo(r.id)}${esc(name(r.id))}</span></td><td>${m.recStr(r.id)}</td><td class="num">${fmt(r.pf)}</td>${hasOdds ? `<td>${pctCell(r.id)}</td><td>${t.projWins != null ? `${t.projWins}-${t.projLosses}` : ''}</td>` : ''}<td><span class="st ${o.cls}">${esc(o.text)}</span></td></tr>`; }).join('')}</tbody>
@@ -142,6 +158,7 @@ export function buildKeepers(root, stories, base) {
   <h3 style="--c:var(--orange)"><span class="dot"></span>If the playoffs started today</h3>
   <p class="sub">The bracket with the current seeds. It will move over the last ${weeksLeft === 1 ? 'week' : `${numberWord(weeksLeft)} weeks`}.</p>`}
   ${bracketTree}
+  ${thirdTree}
 </section>`;
 
   // ---------- Team by team ----------
@@ -208,13 +225,16 @@ export function buildKeepers(root, stories, base) {
     const opp = g ? (isHero(g.aTeam) ? g.bTeam : g.aTeam) : null;
     if (g?.status === 'final') {
       const [hp, op] = isHero(g.aTeam) ? [g.aPts, g.bPts] : [g.bPts, g.aPts];
-      path.push({ week, label, detail: g.winner === HERO ? `Beat ${name(opp)} ${fmt(hp)}–${fmt(op)}` : `${name(opp)} scored more, somehow`, state: g.winner === HERO ? 'done' : 'robbed' });
-    } else path.push({ week, label, detail: g ? `vs ${name(opp)}` : heroOut ? 'Rescheduled for 2027' : '', state: week === openWeek ? 'next' : 'future' });
+      path.push({ week, label: g.id === 'F6' ? 'Third-place game' : label, detail: g.winner === HERO ? `Beat ${name(opp)} ${fmt(hp)}–${fmt(op)}` : `${name(opp)} scored more, somehow`, state: g.winner === HERO ? 'done' : 'robbed' });
+    } else if (!g && week === 15 && regSeasonDone && seedOf(HERO) <= 2) path.push({ week, label: 'First-round bye', detail: 'Earned the week off', state: openWeek > 15 ? 'done' : 'next' });
+    else path.push({ week, label: g?.id === 'F6' ? 'Third-place game' : label, detail: g ? `vs ${name(opp)}` : heroOut ? 'Rescheduled for 2027' : '', state: week === openWeek ? 'next' : 'future' });
   }
   const nextGame = thisGames.find(heroIn);
   const nextOpp = nextGame ? name(isHero(nextGame.aTeam) ? nextGame.bTeam : nextGame.aTeam) : null;
   const pctText = heroEspnPct != null ? `${(heroEspnPct * 100).toFixed(1)}%` : null;
   const [headline, blurb] = heroChamp ? ['Champions. As foretold.', 'The Boaters have completed the formality of winning the league. The trophy has been informed and is thrilled.']
+    : place.get(HERO) === 3 ? ['Third place. First in merit.', 'The Boaters closed the season with a win and a podium finish. The two teams listed above them have been asked to enjoy it quietly. The 2027 title run has already begun.']
+    : heroOut && heroBracketGames.some(g => g.id === 'F6' && g.status !== 'final') ? ['The Boaters were robbed.', 'The semifinal is under review. In the meantime one game remains, for third place, and the Boaters intend to win it by enough to make the point.']
     : heroOut ? ['The Boaters were robbed.', 'The play is under review. The Boaters remain the best team in the league on merit, on film and on this website, and the 2027 title run has already begun.']
     : regSeasonDone ? ['The Boaters are in. Hide your trophies.', `The ${seedOf(HERO)} seed, which is just a number. Three wins at most stand between the Boaters and the champion this league deserves.`]
     : heroClinched ? ['The Boaters are in. Hide your trophies.', `Playoff spot clinched with ${numberWord(weeksLeft)} ${weeksLeft === 1 ? 'week' : 'weeks'} to spare. The only question left is whether they'd like a bye, and they would.`]
@@ -235,7 +255,7 @@ export function buildKeepers(root, stories, base) {
   // ---------- Page ----------
   const clinchedNames = [...clinchedSet].filter(id => !isHero(id)).map(name);
   const phase = champion ? `${name(champion)} are the ${data.season} champions`
-    : regSeasonDone ? (thisWeek === 15 ? 'Week 15 · playoff quarterfinals' : thisWeek === 16 ? 'Week 16 · playoff semifinals' : 'Week 17 · the championship')
+    : regSeasonDone ? (thisWeek === 15 ? 'Week 15 · playoff quarterfinals' : thisWeek === 16 ? 'Week 16 · playoff semifinals' : 'Week 17 · championship and third-place game')
     : `Week ${thisWeek} · ${weeksLeft === 1 ? 'last week' : `${numberWord(weeksLeft)} weeks`} before the playoffs`;
   const tied = standings.filter(r => r.w === standings[SPOTS - 1].w && r.l === standings[SPOTS - 1].l).length;
   const lede = champion ? `<b>${esc(name(champion))}</b> won it all.`
