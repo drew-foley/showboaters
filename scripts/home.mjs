@@ -22,6 +22,42 @@ export function buildHome(leagues, base) {
     <span class="btn"><span>Enter the league →</span></span>
   </a>`;
 
+  // This week's games in both leagues, as of the last update.
+  const pct = p => (p >= 0.995 ? '99%' : p <= 0.005 ? '1%' : `${Math.round(p * 100)}%`);
+  const game = (l, g) => {
+    const played = g.status !== 'upcoming';
+    const lead = played && g.aPts !== g.bPts ? (g.aPts > g.bPts ? 'a' : 'b') : '';
+    const side = (nm, pts, hero, won) => `<span class="sb-t ${hero ? 'me' : ''} ${won ? 'up' : ''}"><span>${esc(nm)}</span><b>${played ? fmt(pts) : ''}</b></span>`;
+    // The Boaters' chances are quoted the way the Boaters would quote them.
+    const hero = g.heroA || g.heroB;
+    const odds = g.aProb == null ? '' : hero ? 'Boaters to win: 99.2%, by our count' : `${esc(g.aProb >= 0.5 ? g.a : g.b)} ${pct(Math.max(g.aProb, 1 - g.aProb))} to win`;
+    return `<a class="sb-g ${hero ? 'hero' : ''}" href="${base}${g.href}">
+      <span class="sb-h"><span>${esc(g.label)}</span>${g.status === 'live' ? '<span class="chip chip-live">Live</span>' : g.status === 'final' ? '<span class="chip chip-final">Final</span>' : '<span class="chip">Up next</span>'}</span>
+      ${side(g.a, g.aPts, g.heroA, lead === 'a')}${side(g.b, g.bPts, g.heroB, lead === 'b')}
+      ${odds ? `<span class="sb-o">${odds}</span>` : ''}
+    </a>`;
+  };
+  const boards = leagues.filter(l => l.ticker?.length);
+  const scoreboard = boards.length ? `<section id="scores">
+  <h2>${boards.some(l => l.live) ? 'Live <em>now</em>' : 'This week\'s <em>games</em>'}</h2>
+  <p class="sub">Both leagues at a glance. Tap a game for every player.</p>
+  ${boards.map(l => `<h4 class="sb-l">${esc(l.name)} · week ${l.tickerWeek}</h4><div class="sb">${l.ticker.map(g => game(l, g)).join('')}</div>`).join('')}
+</section>` : '';
+  const css = `
+.sb{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-bottom:18px}
+.sb-l{margin:18px 0 8px}
+.sb-g{display:block;background:var(--panel);border:1px solid var(--line);border-radius:8px;text-decoration:none;overflow:hidden;transition:border-color .15s}
+.sb-g:hover{border-color:var(--flag)}
+.sb-g.hero{border-color:var(--boat);box-shadow:0 0 0 1px var(--boat)}
+.sb-h{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 12px;background:var(--panel2);font:700 12px "Barlow Condensed",sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sb-t{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-top:1px solid var(--line);font-weight:600;color:var(--soft)}
+.sb-t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-t b{font:400 18px Anton,sans-serif;font-variant-numeric:tabular-nums}
+.sb-t.up{color:#fff}.sb-t.up b{color:var(--flag)}
+.sb-t.me span{color:var(--boat2);font-weight:800}
+.sb-o{display:block;padding:6px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+`;
+
   const body = `
 <div class="welcome">
   <div class="crest-wrap"><img class="crest" src="${base}assets/showboaters.jpg" alt="Showboaters logo" width="604" height="536"></div>
@@ -31,6 +67,8 @@ export function buildHome(leagues, base) {
     <p>Pick a league. Read the recaps. Check the playoff odds. Try not to take it personally.</p>
   </div>
 </div>
+
+${scoreboard}
 
 <section id="leagues">
   <h2>Pick a <em>league</em></h2>
@@ -65,7 +103,7 @@ export function buildHome(leagues, base) {
     ogImage: 'og-home.png',
     kicker: 'Welcome to', h1: 'The Showboaters Site of Excellence', flag: 'Two leagues · one dynasty',
     lede: 'The official and impartial* home of the greatest franchise in fantasy football. <span style="opacity:.8">*Not impartial.</span>',
-    nav: [...leagues.map(l => ({ href: `${base}${l.href}`, label: l.name, home: true })), { href: '#franchise', label: 'By the numbers' }, { href: '#pressbox', label: 'Press box' }, { href: '#rules', label: 'House rules' }],
-    body,
+    nav: [...leagues.map(l => ({ href: `${base}${l.href}`, label: l.name, home: true })), ...(scoreboard ? [{ href: '#scores', label: boards.some(l => l.live) ? 'Live now' : 'This week' }] : []), { href: '#franchise', label: 'By the numbers' }, { href: '#pressbox', label: 'Press box' }, { href: '#rules', label: 'House rules' }],
+    body, extraCss: css,
   });
 }

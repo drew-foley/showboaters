@@ -38,6 +38,8 @@ jobs:
           ESPN_SWID: ${{ secrets.ESPN_SWID }}
       - name: Build the pages
         run: node scripts/build.mjs
+      - name: Draw the result cards
+        run: node scripts/cards.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

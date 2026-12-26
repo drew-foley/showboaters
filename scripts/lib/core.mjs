@@ -138,12 +138,13 @@ export function ui(model, base) {
       <tr class="bench"><td class="slot">BN</td><td>Left on the bench</td><td class="num">${fmt(benchPts)}</td></tr></table></div>`;
   };
   // A game with its write-up.
-  const storyCard = ({ label, labelCls = '', tags = [], status, rows, headline = '', text, extra = '', week, a, b, hero, more = '' }) => `<article class="story-card ${hero ? 'hero-game' : ''}">
+  const storyCard = ({ label, labelCls = '', tags = [], status, rows, headline = '', text, extra = '', week, a, b, hero, more = '', share = '' }) => `<article class="story-card ${hero ? 'hero-game' : ''}">
     <div class="story-head"><span class="tag ${labelCls}">${esc(label)}</span><span class="tags">${tags.map(t => `<span class="chip chip-tag ${t.startsWith('Boaters') ? 'chip-hero' : ''}">${esc(t)}</span>`).join('')}${statusChip(status)}</span></div>
     ${rows}${extra}
     ${headline ? `<h3 class="hl">${headline}</h3>` : ''}<p class="story">${text}</p>
     ${status === 'upcoming' ? '' : `<details><summary>Starting lineups</summary><div class="lineups">${lineupTable(week, a)}${lineupTable(week, b)}</div></details>`}
     ${more ? `<a class="more more-row" href="${more}">Full matchup: projections, injuries, player profiles →</a>` : ''}
+    ${share ? `<a class="more more-row" href="${share}">Result card to text to the loser →</a>` : ''}
   </article>`;
   const gameCard = ({ title = '', status = 'upcoming', rows, note = '', hero = false }) => `<div class="game ${status} ${hero ? 'hero-game' : ''}">
     ${title || status !== 'upcoming' ? `<div class="game-head"><span>${esc(title)}</span>${statusChip(status)}</div>` : ''}${rows}${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
@@ -422,7 +423,8 @@ footer .hash{opacity:.35;margin-bottom:22px}
 
 export function shell({ base, path, title, description, ogImage, kicker, h1, flag, lede, updated, nav, body, extraCss = '', extraBody = '' }) {
   const url = `${SITE}/${path}`;
-  const image = `${SITE}/assets/${ogImage}`;
+  // A plain file name is one of the standard images in assets/; a path is a result card.
+  const image = ogImage.includes('/') ? `${SITE}/${ogImage}` : `${SITE}/assets/${ogImage}`;
   return `<!doctype html>
 <html lang="en">
 <head>

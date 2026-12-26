@@ -118,7 +118,7 @@ const rostered = new Map();
 
 async function fetchLeague({ slug, idVar }) {
   const base = `${host}/seasons/${season}/segments/0/leagues/${env[idVar]}`;
-  const league = await get(`${base}?${views('mSettings', 'mTeam', 'mStatus', 'mMatchupScore', 'mStandings')}`);
+  const league = await get(`${base}?${views('mSettings', 'mTeam', 'mStatus', 'mMatchupScore', 'mStandings', 'mDraftDetail')}`);
   const current = league.scoringPeriodId;
   const lastFetched = Math.min(current, LAST_WEEK);
 
@@ -178,6 +178,39 @@ async function fetchLeague({ slug, idVar }) {
     } catch (e) { console.warn(`${slug}: could not load week ${w} roster moves: ${e.message}`); }
   }
 
+  // The draft, with what each pick went on to score in this league's scoring.
+  const picks = league.draftDetail?.picks ?? [];
+  const drafted = new Map();
+  for (let i = 0; i < picks.length; i += 50) {
+    try {
+      const d = await get(`${base}?view=kona_player_info`, {
+        players: { filterIds: { value: picks.slice(i, i + 50).map(p => p.playerId) }, filterStatsForTopScoringPeriodIds: { value: 1, additionalValue: [`00${season}`] } },
+      });
+      for (const e of d.players ?? []) {
+        const p = e.player ?? {};
+        const total = (p.stats ?? []).find(s => String(s.seasonId) === String(season) && s.statSourceId === 0 && s.statSplitTypeId === 0);
+        drafted.set(e.id, { name: p.fullName, pos: p.defaultPositionId, pro: p.proTeamId, pts: round(total?.appliedTotal), rank: e.ratings?.['0']?.positionalRanking ?? null });
+      }
+    } catch (e) { console.warn(`${slug}: could not load draft results: ${e.message}`); }
+  }
+  const draft = picks.map(p => {
+    const c = drafted.get(p.playerId) ?? {};
+    return { round: p.roundId, pick: p.overallPickNumber, teamId: p.teamId, id: p.playerId, name: c.name ?? names.get(p.playerId) ?? `Player ${p.playerId}`, pos: c.pos ?? null, pts: c.pts ?? 0, rank: c.rank ?? null, keeper: !!p.keeper };
+  });
+
+  // Every team's roster as it stands today, for the keeper report.
+  const rosters = [];
+  try {
+    const d = await get(`${base}?view=mRoster`);
+    for (const t of d.teams ?? []) {
+      for (const e of t.roster?.entries ?? []) {
+        const p = e.playerPoolEntry?.player ?? {};
+        const total = (p.stats ?? []).find(s => String(s.seasonId) === String(season) && s.statSourceId === 0 && s.statSplitTypeId === 0);
+        rosters.push({ teamId: t.id, id: e.playerId, name: p.fullName, pos: p.defaultPositionId, pts: round(total?.appliedTotal), avg: round(total?.appliedAverage), rank: e.playerPoolEntry?.ratings?.['0']?.positionalRanking ?? null, how: e.acquisitionType ?? null, inj: p.injuryStatus ?? null });
+      }
+    }
+  } catch (e) { console.warn(`${slug}: could not load rosters: ${e.message}`); }
+
   const currentWeekComplete = await scoreboard(current);
   if (current > 1) await scoreboard(current - 1);
 
@@ -190,6 +223,9 @@ async function fetchLeague({ slug, idVar }) {
     currentWeek: current,
     regWeeks: sched.matchupPeriodCount,
     playoffTeams: sched.playoffTeamCount,
+    // How many of each lineup slot a team starts (slot id -> count).
+    slots: Object.fromEntries(Object.entries(league.settings.rosterSettings?.lineupSlotCounts ?? {}).filter(([k, n]) => n > 0 && k !== '20' && k !== '21')),
+    keepers: league.settings.draftSettings?.keeperCount ?? 0,
     teams: league.teams.map(t => ({
       id: t.id,
       name: (t.name ?? '').trim(),
@@ -207,10 +243,12 @@ async function fetchLeague({ slug, idVar }) {
       .map(m => ({ week: m.matchupPeriodId, home: m.home.teamId, away: m.away.teamId, tier: m.playoffTierType, winner: m.winner })),
     weeks,
     transactions,
+    draft,
+    rosters,
   };
   mkdirSync(join(root, 'data'), { recursive: true });
   writeFileSync(join(root, 'data', `${slug}.json`), JSON.stringify(out));
-  console.log(`${useCookie ? 'Used login cookies. ' : ''}Saved data/${slug}.json: ${out.name}, week ${current}${currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${transactions.length} roster moves`);
+  console.log(`${useCookie ? 'Used login cookies. ' : ''}Saved data/${slug}.json: ${out.name}, week ${current}${currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${transactions.length} roster moves, ${draft.length} draft picks`);
   return base;
 }
 

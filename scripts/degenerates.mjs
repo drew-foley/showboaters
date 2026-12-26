@@ -8,6 +8,7 @@
 import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, ordinal, LAST_WEEK } from './lib/core.mjs';
 import { createNarrator } from './lib/narrative.mjs';
 import { buildMatchups } from './matchups.mjs';
+import { createExtras } from './extras.mjs';
 
 export function buildDegenerates(root, stories, base, extras) {
   const m = loadLeague(root, 'degenerates', { heroId: 1, regWeeks: 11 });
@@ -90,7 +91,11 @@ export function buildDegenerates(root, stories, base, extras) {
   }
 
   // In the final bracket, quote the seeds earned in weeks 12-14 rather than regular-season seeds.
-  const narrator = createNarrator(m, stories, { seedFor: (g, id) => (g.bracket === 'final' ? playoffSeed.get(id) : null) ?? seedOf(id) });
+  const narratorOptions = { seedFor: (g, id) => (g.bracket === 'final' ? playoffSeed.get(id) : null) ?? seedOf(id) };
+  const narrator = createNarrator(m, stories, narratorOptions);
+  // Each game is written up once, so every page that shows it tells the same story.
+  const told = new Map();
+  const tell = (g, by = narrator) => { if (!told.has(g.id)) told.set(g.id, { headline: by.headline(g), text: by.story(g), tags: by.tags(g) }); return told.get(g.id); };
 
   // ---------- Cards ----------
   const displaySeed = (g, id, slot) => slot.ps ?? (g.bracket === 'final' ? (playoffSeed.get(id) ?? seedOf(id)) : seedOf(id));
@@ -139,10 +144,41 @@ export function buildDegenerates(root, stories, base, extras) {
   ])}</div>`;
 
   const LABEL = { top: 'Seeding tournament', playin: 'Play-in', final: 'Playoffs' };
-  const story = g => u.storyCard({
-    label: LABEL[g.bracket] + (g.title ? ' · ' + g.title : ''), labelCls: `tag-${g.bracket}`, tags: narrator.tags(g), status: g.status,
-    rows: gameRow(g, 'a') + gameRow(g, 'b'), headline: narrator.headline(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
+  const labelOf = g => LABEL[g.bracket] + (g.title ? ' · ' + g.title : '');
+
+  // Every game of the season in one list, for the extra pages: the round robin, then the brackets.
+  const regList = regGames.map(g => {
+    const [w, l] = winnerOf(g);
+    return { id: `w${g.week}-${Math.min(g.home, g.away)}-${Math.max(g.home, g.away)}`, week: g.week, aTeam: g.home, bTeam: g.away, aPts: g.hp, bPts: g.ap, status: 'final', winner: w, loser: l, label: 'Regular season', kind: 0 };
   });
+  for (const g of games) { g.label = labelOf(g); g.kind = g.bracket === 'final' ? 1 : 3; }
+  const heroFinish = (id, label, i) => (isHero(id) && i > 0 ? (i === 2 ? 'Third place, first in merit' : 'Robbed') : label);
+  const finalOrder = champion == null ? null : (() => {
+    const top = [1, 2, 3, 4].map(n => [...place].find(([, p]) => p === n)?.[0]).filter(x => x != null)
+      .map((id, i) => ({ id, label: heroFinish(id, ['Champion', 'Runner-up', 'Won the third-place game', 'Lost the third-place game'][i], i) }));
+    const qf = ['F1', 'F2'].map(id => byId.get(id).loser).filter(x => x != null).sort((a, b) => playoffSeed.get(a) - playoffSeed.get(b))
+      .map(id => ({ id, label: heroFinish(id, 'Lost in the quarterfinals', 5) }));
+    const placed = new Set([...top, ...qf].map(x => x.id));
+    const rest = standings.filter(r => !placed.has(r.id)).sort((a, b) => (eliminated.get(b.id) ?? 0) - (eliminated.get(a.id) ?? 0) || a.seed - b.seed)
+      .map(r => ({ id: r.id, label: heroFinish(r.id, `Out in the play-in, week ${eliminated.get(r.id)}`, 5) }));
+    return [...top, ...qf, ...rest];
+  })();
+  const ctx = {
+    league: 'Downtown Degenerates', leaguePath: 'degenerates/', ogImage: 'og-degenerates.png', stories, nfl: extras.nfl, history: extras.history?.degenerates,
+    games: [...regList, ...games.filter(g => g.ready)], champion, place, finalOrder, heroOut: eliminated.has(HERO),
+    scenario: {
+      tags: [[4, 'Seeding tournament', 'good'], [12, 'Play-in', 'warn']], cuts: [5], pairsTitle: 'Week 12 pairings',
+      pairs: [['Seeding tournament', 1, 4], ['Seeding tournament', 2, 3], ['Play-in', 5, 12], ['Play-in', 8, 9], ['Play-in', 6, 11], ['Play-in', 7, 10]],
+      note: 'The top four go to the seeding tournament and are already in the playoffs. Seeds 5 to 12 play in for the last two spots.',
+    },
+  };
+  const X = createExtras(m, ctx);
+
+  const story = g => { const t = tell(g); return u.storyCard({
+    label: g.label, labelCls: `tag-${g.bracket}`, tags: t.tags, status: g.status,
+    rows: gameRow(g, 'a') + gameRow(g, 'b'), extra: X.probRow(g), headline: t.headline, text: t.text, week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
+    share: g.status === 'final' ? `results/${g.id}/` : '',
+  }); };
   const thisWeek = Math.min(openWeek, LAST_WEEK);
   const thisGames = regSeasonDone && openWeek <= LAST_WEEK ? games.filter(g => g.week === thisWeek && g.ready) : [];
   const lastGames = games.filter(g => g.week === openWeek - 1 && g.status === 'final');
@@ -264,6 +300,8 @@ export function buildDegenerates(root, stories, base, extras) {
   const body = `
 ${boaters}
 ${liveNow ? thisSection + recapSection : recapSection + thisSection}
+${X.presserSection()}
+${X.powerSection()}
 
 <section id="brackets">
   <h2>The <em>brackets</em></h2>
@@ -311,7 +349,8 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
   <h2>Roster <em>moves</em></h2>
   <p class="sub">The latest adds and drops.</p>
   <ul class="moves">${u.moves()}</ul>
-</section>`;
+</section>
+${X.hubSection()}`;
 
   const html = shell({
     base, path: 'degenerates/', title: 'Downtown Degenerates · Showboaters',
@@ -323,11 +362,12 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
       { href: '#boaters', label: 'Boaters Watch' },
       ...(recapSection ? [{ href: '#recap', label: 'Recap' }] : []),
       ...(thisSection ? [{ href: '#week', label: liveNow ? 'Live' : 'Up next' }] : []),
-      { href: 'matchups/', label: 'Full matchups' },
+      { href: '#presser', label: 'Press conference' }, { href: '#power', label: 'Power rankings' },
       { href: '#brackets', label: 'Brackets' }, { href: '#standings', label: 'Standings' }, { href: '#numbers', label: 'Numbers' }, { href: '#moves', label: 'Moves' },
+      { href: 'matchups/', label: 'Full matchups' }, { href: '#more', label: 'Trophies, grades and more' },
       { href: `${base}keepers/`, label: 'Keepers and Sleepers →', home: true },
     ],
-    body,
+    body, extraCss: X.css,
   });
 
   const lastHero = lastGames.find(heroIn);
@@ -340,10 +380,11 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
       : `${name(lastHero.winner)} scored more, pending review`) : null,
     next: nextOpp ? `Week ${nextHeroGame.week} vs ${nextOpp}${nextHeroGame.title ? ` (${nextHeroGame.title.toLowerCase()})` : ''}` : heroChamp ? 'A parade' : 'The 2027 title run',
     wins: hero.w + playoffWins, losses: hero.l + playoffLosses, points: heroScores.reduce((s, x) => s + x.pts, 0),
+    ticker: X.ticker(thisGames), tickerWeek: thisWeek, live: liveNow,
   };
   console.log(`degenerates: week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${eliminated.size} eliminated, ${lastGames.length} recaps, ${thisGames.length} games this week`);
   const forPage = g => ({ id: g.id, week: g.week, aTeam: g.aTeam, bTeam: g.bTeam, aPts: g.aPts, bPts: g.bPts, status: g.status, winner: g.winner,
-    label: LABEL[g.bracket] + (g.title ? ' · ' + g.title : ''), aSeed: displaySeed(g, g.aTeam, g.a), bSeed: displaySeed(g, g.bTeam, g.b) });
+    label: g.label, aSeed: displaySeed(g, g.aTeam, g.a), bSeed: displaySeed(g, g.bTeam, g.b), probHtml: X.probRow(g, { honest: true }) });
   const matchupsHtml = buildMatchups(m, {
     league: 'Downtown Degenerates', leaguePath: 'degenerates/', ogImage: 'og-degenerates.png', ...extras,
     otherLeague: { name: 'Keepers and Sleepers', path: 'keepers/' },
@@ -352,5 +393,10 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
       { id: 'last', nav: `Week ${openWeek - 1}`, flag: `Week ${openWeek - 1} · final`, title: `Week ${openWeek - 1} <em>final</em>`, sub: 'The full box scores from last week.', games: lastGames.map(forPage) },
     ],
   });
-  return { html, summary, matchupsHtml };
+
+  // A page to text for every finished game. Games already written up above keep their
+  // story; older ones get their own narrator so they don't use up this week's phrases.
+  const archive = createNarrator(m, stories, narratorOptions);
+  const results = ctx.games.filter(g => g.status === 'final').map(g => ({ g: { ...g, hasBox: g.week >= openWeek - 1 }, ...tell(g, archive), card: g.kind !== 0 || g.week >= openWeek - 2 }));
+  return { html, summary, matchupsHtml, pages: X.pages(), results, m, ctx };
 }

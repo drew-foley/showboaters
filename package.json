@@ -5,6 +5,8 @@
   "scripts": {
     "fetch": "node scripts/fetch.mjs",
     "build": "node scripts/build.mjs",
-    "update": "node scripts/fetch.mjs && node scripts/build.mjs"
+    "cards": "node scripts/cards.mjs",
+    "history": "node scripts/history.mjs",
+    "update": "node scripts/fetch.mjs && node scripts/build.mjs && node scripts/cards.mjs"
   }
 }

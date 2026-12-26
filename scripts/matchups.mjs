@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ui, shell, esc, fmt } from './lib/core.mjs';
+import { SUBS } from './extras.mjs';
 
 const clientJs = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib', 'profile.client.js'), 'utf8');
 
@@ -105,6 +106,7 @@ export function buildMatchups(m, { league, leaguePath, ogImage, sections, player
 
   const gameBlock = g => `<article class="mx ${isHero(g.aTeam) || isHero(g.bTeam) ? 'hero-game' : ''}" id="g-${esc(g.id)}">
     <div class="story-head"><span class="tag">${esc(g.label)}</span><span class="tags">${u.statusChip(g.status)}</span></div>
+    ${g.probHtml ?? ''}
     <div class="mx-cols">${teamBox(g, g.aTeam, g.aSeed, g.aPts)}${teamBox(g, g.bTeam, g.bSeed, g.bPts)}</div>
   </article>`;
 
@@ -120,6 +122,7 @@ export function buildMatchups(m, { league, leaguePath, ogImage, sections, player
   const css = `
 .mx{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--turf2);border-radius:8px;margin:0 0 22px;overflow:hidden;scroll-margin-top:54px}
 .mx-cols{display:grid;grid-template-columns:1fr 1fr}
+.mx .wp{border-top:0;border-bottom:1px solid var(--line)}
 .mx-team{min-width:0}
 .mx-team+.mx-team{border-left:1px solid var(--line)}
 .mx-team.me{background:#2f6fe012}
@@ -190,6 +193,16 @@ dialog.pd::backdrop{background:#000b}
 @media(max-width:820px){.mx-cols{grid-template-columns:1fr}.mx-team+.mx-team{border-left:0;border-top:4px solid var(--line)}}
 @media(max-width:420px){.lg b{font-size:8px}.pd h3{font-size:24px}.pd-img{width:84px;height:62px}}
 `;
+  const wpCss = `
+.wp{padding:9px 14px 10px;background:var(--bg2)}
+.wp-cap{display:flex;justify-content:space-between;gap:10px;font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.wp-row{display:flex;align-items:center;gap:8px;font:400 17px Anton,sans-serif;font-variant-numeric:tabular-nums}
+.wp-bar{flex:1;display:flex;height:10px;border-radius:3px;overflow:hidden;background:var(--line)}
+.wp-bar i{display:block;background:var(--flag)}
+.wp-bar i+i{background:var(--wire);flex:1}
+.wp-bar i.me{background:var(--boat)}
+.wp-foot{font-size:12px;color:var(--muted);margin-top:5px}
+`;
   const json = JSON.stringify(embed).replace(/</g, '\\u003c');
   const first = live[0];
   return shell({
@@ -202,11 +215,12 @@ dialog.pd::backdrop{background:#000b}
     nav: [
       { href: '../', label: `← ${league}`, home: true },
       ...live.map(s => ({ href: `#${s.id}`, label: s.nav })),
+      ...SUBS.filter(([p]) => p !== 'matchups').map(([p, label]) => ({ href: `../${p}/`, label, home: true })),
       { href: base, label: 'Showboaters home', home: true },
       ...(otherLeague ? [{ href: `${base}${otherLeague.path}matchups/`, label: `${otherLeague.name} matchups →`, home: true }] : []),
     ],
     body,
-    extraCss: css,
+    extraCss: css + wpCss,
     extraBody: `<dialog id="pd" class="pd" aria-labelledby="pd-name"></dialog>
 <script type="application/json" id="pdata">${json}</script>
 <script>${clientJs}</script>`,

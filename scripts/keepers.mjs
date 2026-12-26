@@ -4,6 +4,7 @@
 import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, ordinal, LAST_WEEK } from './lib/core.mjs';
 import { createNarrator } from './lib/narrative.mjs';
 import { buildMatchups } from './matchups.mjs';
+import { createExtras } from './extras.mjs';
 
 export function buildKeepers(root, stories, base, extras) {
   const m = loadLeague(root, 'keepers', { heroId: 1 });
@@ -24,7 +25,7 @@ export function buildKeepers(root, stories, base, extras) {
     return g;
   }
   const regWeekGames = week => data.schedule.filter(s => s.week === week && week <= regWeeks)
-    .map(s => finish({ id: `w${week}-${Math.min(s.home, s.away)}-${Math.max(s.home, s.away)}`, week, aTeam: s.home, bTeam: s.away, label: 'Regular season' }));
+    .map(s => finish({ id: `w${week}-${Math.min(s.home, s.away)}-${Math.max(s.home, s.away)}`, week, aTeam: s.home, bTeam: s.away, label: 'Regular season', kind: 0 }));
 
   // Playoff bracket, from the seeds as they stand (final once the regular season ends).
   const seedTeam = n => standings[n - 1].id;
@@ -45,6 +46,7 @@ export function buildKeepers(root, stories, base, extras) {
     g.aTeam = res(g.a); g.bTeam = res(g.b);
     g.ready = g.aTeam != null && g.bTeam != null;
     g.status = 'upcoming'; g.label = 'Playoffs';
+    g.kind = 1;
     if (!g.ready || !regSeasonDone) continue;
     finish(g);
     if (g.status !== 'final') continue;
@@ -55,9 +57,36 @@ export function buildKeepers(root, stories, base, extras) {
   if (regSeasonDone) for (const r of standings.slice(SPOTS)) eliminated.set(r.id, regWeeks);
 
   const heroIn = g => g.aTeam != null && g.bTeam != null && (isHero(g.aTeam) || isHero(g.bTeam));
-  const narrator = createNarrator(m, stories, {
+  const narratorOptions = {
     after: (g, f) => g.week <= regWeeks && f.l !== HERO ? `${esc(name(f.w))} is ${m.recordThrough(f.w, g.week)}; ${esc(name(f.l))} is ${m.recordThrough(f.l, g.week)}.` : '',
-  });
+  };
+  const narrator = createNarrator(m, stories, narratorOptions);
+  // Each game is written up once, so every page that shows it tells the same story.
+  const told = new Map();
+  const tell = (g, by = narrator) => { if (!told.has(g.id)) told.set(g.id, { headline: by.headline(g), text: by.story(g), tags: by.tags(g) }); return told.get(g.id); };
+
+  // Every game of the season in one list, for the extra pages.
+  const allReg = [];
+  for (let w = 1; w <= gamesPlayed; w++) allReg.push(...regWeekGames(w));
+  for (const g of bracket) { g.kind = 1; g.label = `Playoffs${g.title ? ' · ' + g.title : ''}`; }
+  const heroFinish = (id, label, i) => (isHero(id) && i > 0 ? (i === 2 ? 'Third place, first in merit' : 'Robbed') : label);
+  const finalOrder = champion == null ? null : (() => {
+    const top = [1, 2, 3, 4].map(n => [...place].find(([, p]) => p === n)?.[0]).filter(x => x != null)
+      .map((id, i) => ({ id, label: heroFinish(id, ['Champion', 'Runner-up', 'Won the third-place game', 'Lost the third-place game'][i], i) }));
+    const qf = ['F1', 'F2'].map(id => byId.get(id).loser).filter(x => x != null).sort((a, b) => seedOf(a) - seedOf(b)).map(id => ({ id, label: heroFinish(id, 'Lost in the quarterfinals', 5) }));
+    const placed = new Set([...top, ...qf].map(x => x.id));
+    return [...top, ...qf, ...standings.filter(r => !placed.has(r.id)).map(r => ({ id: r.id, label: heroFinish(r.id, 'Missed the playoffs', 5) }))];
+  })();
+  const ctx = {
+    league: 'Keepers and Sleepers', leaguePath: 'keepers/', ogImage: 'og-keepers.png', stories, nfl: extras.nfl, history: extras.history?.keepers,
+    games: [...allReg, ...bracket.filter(g => g.ready && regSeasonDone)], champion, place, finalOrder, heroOut: eliminated.has(HERO),
+    scenario: {
+      tags: [[2, 'First-round bye', 'good'], [SPOTS, 'In the playoffs', 'good'], [99, 'Out', 'out']], cuts: [SPOTS + 1], pairsTitle: 'Week 15 bracket',
+      pairs: [['Bye', 1, 0], ['Bye', 2, 0], ['Quarterfinal', 4, 5], ['Quarterfinal', 3, 6]],
+      note: 'Six teams make the playoffs and the top two get a week 15 bye.',
+    },
+  };
+  const X = createExtras(m, ctx);
 
   // ---------- Story cards ----------
   // The Boaters' projection gets the treatment it deserves. ESPN's number stays visible.
@@ -73,10 +102,11 @@ export function buildKeepers(root, stories, base, extras) {
       : u.row({ id, seed: seedOf(id), score: g.status === 'upcoming' ? '' : mine, cls: g.status === 'final' ? (g.winner === id ? 'won' : 'lost') : g.status === 'live' && mine > theirs ? 'leading' : '' });
     return one(g.aTeam, g.aPts, g.bPts, g.a) + one(g.bTeam, g.bPts, g.aPts, g.b);
   }
-  const story = g => u.storyCard({
-    label: g.label + (g.title ? ' · ' + g.title : ''), labelCls: g.label === 'Playoffs' ? 'tag-final' : '', tags: narrator.tags(g), status: g.status,
-    rows: rows(g), extra: projRow(g), headline: narrator.headline(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
-  });
+  const story = g => { const t = tell(g); return u.storyCard({
+    label: g.label, labelCls: g.kind === 1 ? 'tag-final' : '', tags: t.tags, status: g.status,
+    rows: rows(g), extra: projRow(g) + X.probRow(g), headline: t.headline, text: t.text, week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
+    share: g.status === 'final' ? `results/${g.id}/` : '',
+  }); };
   const gamesIn = week => week <= regWeeks ? regWeekGames(week) : bracket.filter(g => g.week === week && g.ready && regSeasonDone);
   const thisWeek = Math.min(openWeek, LAST_WEEK);
   const thisGames = openWeek <= LAST_WEEK ? gamesIn(thisWeek) : [];
@@ -266,6 +296,8 @@ export function buildKeepers(root, stories, base, extras) {
   const body = `
 ${boaters}
 ${liveNow ? thisSection + recapSection : recapSection + thisSection}
+${X.presserSection()}
+${X.powerSection()}
 ${pictureSection}
 
 <section id="teams">
@@ -278,7 +310,8 @@ ${pictureSection}
   <h2>Roster <em>moves</em></h2>
   <p class="sub">The latest adds and drops.</p>
   <ul class="moves">${u.moves()}</ul>
-</section>`;
+</section>
+${X.hubSection()}`;
 
   const html = shell({
     base, path: 'keepers/', title: 'Keepers and Sleepers · Showboaters',
@@ -290,11 +323,12 @@ ${pictureSection}
       { href: '#boaters', label: 'Boaters Watch' },
       ...(recapSection ? [{ href: '#recap', label: 'Recap' }] : []),
       ...(thisSection ? [{ href: '#week', label: liveNow ? 'Live' : 'Up next' }] : []),
-      { href: 'matchups/', label: 'Full matchups' },
+      { href: '#presser', label: 'Press conference' }, { href: '#power', label: 'Power rankings' },
       { href: '#playoffs', label: regSeasonDone ? 'Bracket' : 'Playoff picture' }, { href: '#teams', label: 'Team by team' }, { href: '#moves', label: 'Moves' },
+      { href: 'matchups/', label: 'Full matchups' }, { href: '#more', label: 'Trophies, grades and more' },
       { href: `${base}degenerates/`, label: 'Downtown Degenerates →', home: true },
     ],
-    body,
+    body, extraCss: X.css,
   });
 
   const lastHero = lastGames.find(heroIn);
@@ -309,10 +343,11 @@ ${pictureSection}
     next: nextOpp ? `Week ${nextGame.week} vs ${nextOpp}` : heroChamp ? 'A parade' : heroOut ? 'The 2027 title run' : 'A well-earned bye',
     wins: hero.w + playoffGames.filter(g => g.winner === HERO).length, losses: hero.l + playoffGames.filter(g => g.loser === HERO).length,
     points: hero.pf + playoffGames.reduce((s, g) => s + (isHero(g.aTeam) ? g.aPts : g.bPts), 0),
+    ticker: X.ticker(thisGames), tickerWeek: thisWeek, live: liveNow,
   };
   console.log(`keepers: week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${lastGames.length} recaps, ${thisGames.length} games this week`);
   const forPage = g => ({ id: g.id, week: g.week, aTeam: g.aTeam, bTeam: g.bTeam, aPts: g.aPts, bPts: g.bPts, status: g.status, winner: g.winner,
-    label: g.label + (g.title ? ' · ' + g.title : ''), aSeed: seedOf(g.aTeam), bSeed: seedOf(g.bTeam) });
+    label: g.label, aSeed: seedOf(g.aTeam), bSeed: seedOf(g.bTeam), probHtml: X.probRow(g, { honest: true }) });
   const matchupsHtml = buildMatchups(m, {
     league: 'Keepers and Sleepers', leaguePath: 'keepers/', ogImage: 'og-keepers.png', ...extras,
     otherLeague: { name: 'Downtown Degenerates', path: 'degenerates/' },
@@ -321,5 +356,10 @@ ${pictureSection}
       { id: 'last', nav: `Week ${openWeek - 1}`, flag: `Week ${openWeek - 1} · final`, title: `Week ${openWeek - 1} <em>final</em>`, sub: 'The full box scores from last week.', games: lastGames.map(forPage) },
     ],
   });
-  return { html, summary, matchupsHtml };
+
+  // A page to text for every finished game. Games already written up above keep their
+  // story; older ones get their own narrator so they don't use up this week's phrases.
+  const archive = createNarrator(m, stories, narratorOptions);
+  const results = ctx.games.filter(g => g.status === 'final').map(g => ({ g: { ...g, hasBox: g.week >= openWeek - 1 }, ...tell(g, archive), card: g.kind !== 0 || g.week >= openWeek - 2 }));
+  return { html, summary, matchupsHtml, pages: X.pages(), results, m, ctx };
 }
