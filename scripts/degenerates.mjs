@@ -7,8 +7,9 @@
 //                The semifinal losers play each other in week 17 for third place.
 import { loadLeague, ui, shell, boatersBlock, titleOdds, boaterFacts, esc, fmt, cap, numberWord, ordinal, LAST_WEEK } from './lib/core.mjs';
 import { createNarrator } from './lib/narrative.mjs';
+import { buildMatchups } from './matchups.mjs';
 
-export function buildDegenerates(root, stories, base) {
+export function buildDegenerates(root, stories, base, extras) {
   const m = loadLeague(root, 'degenerates', { heroId: 1, regWeeks: 11 });
   const { data, name, pts, isHero, heroId: HERO, openWeek, cur, standings, seedOf, rec, regGames, winnerOf, gamesPlayed, regSeasonDone, starters, bench } = m;
   const u = ui(m, base);
@@ -140,7 +141,7 @@ export function buildDegenerates(root, stories, base) {
   const LABEL = { top: 'Seeding tournament', playin: 'Play-in', final: 'Playoffs' };
   const story = g => u.storyCard({
     label: LABEL[g.bracket] + (g.title ? ' · ' + g.title : ''), labelCls: `tag-${g.bracket}`, tags: narrator.tags(g), status: g.status,
-    rows: gameRow(g, 'a') + gameRow(g, 'b'), headline: narrator.headline(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g),
+    rows: gameRow(g, 'a') + gameRow(g, 'b'), headline: narrator.headline(g), text: narrator.story(g), week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
   });
   const thisWeek = Math.min(openWeek, LAST_WEEK);
   const thisGames = regSeasonDone && openWeek <= LAST_WEEK ? games.filter(g => g.week === thisWeek && g.ready) : [];
@@ -322,6 +323,7 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
       { href: '#boaters', label: 'Boaters Watch' },
       ...(recapSection ? [{ href: '#recap', label: 'Recap' }] : []),
       ...(thisSection ? [{ href: '#week', label: liveNow ? 'Live' : 'Up next' }] : []),
+      { href: 'matchups/', label: 'Full matchups' },
       { href: '#brackets', label: 'Brackets' }, { href: '#standings', label: 'Standings' }, { href: '#numbers', label: 'Numbers' }, { href: '#moves', label: 'Moves' },
       { href: `${base}keepers/`, label: 'Keepers and Sleepers →', home: true },
     ],
@@ -340,5 +342,15 @@ ${liveNow ? thisSection + recapSection : recapSection + thisSection}
     wins: hero.w + playoffWins, losses: hero.l + playoffLosses, points: heroScores.reduce((s, x) => s + x.pts, 0),
   };
   console.log(`degenerates: week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${eliminated.size} eliminated, ${lastGames.length} recaps, ${thisGames.length} games this week`);
-  return { html, summary };
+  const forPage = g => ({ id: g.id, week: g.week, aTeam: g.aTeam, bTeam: g.bTeam, aPts: g.aPts, bPts: g.bPts, status: g.status, winner: g.winner,
+    label: LABEL[g.bracket] + (g.title ? ' · ' + g.title : ''), aSeed: displaySeed(g, g.aTeam, g.a), bSeed: displaySeed(g, g.bTeam, g.b) });
+  const matchupsHtml = buildMatchups(m, {
+    league: 'Downtown Degenerates', leaguePath: 'degenerates/', ogImage: 'og-degenerates.png', ...extras,
+    otherLeague: { name: 'Keepers and Sleepers', path: 'keepers/' },
+    sections: [
+      { id: 'now', nav: `Week ${thisWeek}`, flag: `Week ${thisWeek} · ${liveNow ? 'live' : 'up next'}`, title: `Week ${thisWeek} <em>${liveNow ? 'live' : 'up next'}</em>`, sub: liveNow ? 'Scores update through game day.' : 'Projections and injury tags update through the week.', games: thisGames.map(forPage) },
+      { id: 'last', nav: `Week ${openWeek - 1}`, flag: `Week ${openWeek - 1} · final`, title: `Week ${openWeek - 1} <em>final</em>`, sub: 'The full box scores from last week.', games: lastGames.map(forPage) },
+    ],
+  });
+  return { html, summary, matchupsHtml };
 }

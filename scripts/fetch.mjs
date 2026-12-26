@@ -1,9 +1,13 @@
-// Pulls each league's data from ESPN's fantasy API and saves a slimmed-down copy to data/<slug>.json.
+// Pulls each league's data from ESPN's fantasy API and saves a slimmed-down copy to data/:
+//   data/<slug>.json   one file per league: teams, schedule, weekly scores and lineups
+//   data/nfl.json      NFL teams, who plays whom each week, and live game status
+//   data/players.json  a card for every rostered player: season numbers, game log, news
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SITE = 'https://showboaters.com';
 
 // League ids come from .env on this PC, or from environment variables when run by GitHub.
 const LEAGUES = [
@@ -14,7 +18,7 @@ const LEAGUES = [
 const env = {};
 const envFile = join(root, '.env');
 if (existsSync(envFile)) {
-  for (const line of readFileSync(envFile, 'utf8').replace(/^﻿/, '').split(/\r?\n/)) {
+  for (const line of readFileSync(envFile, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!line.trim() || line.trim().startsWith('#') || !line.includes('=')) continue;
     const i = line.indexOf('=');
     env[line.slice(0, i).trim()] = line.slice(i + 1).trim();
@@ -26,6 +30,7 @@ for (const k of ['ESPN_SEASON', 'ESPN_S2', 'ESPN_SWID', ...LEAGUES.map(l => l.id
 for (const k of ['ESPN_SEASON', ...LEAGUES.map(l => l.idVar)]) {
   if (!env[k]) { console.error(`Missing ${k} (set it in .env or as an environment variable)`); process.exit(1); }
 }
+const season = env.ESPN_SEASON;
 
 const host = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl';
 const headers = { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' };
@@ -52,15 +57,67 @@ const views = (...v) => v.map(x => `view=${x}`).join('&');
 const round = n => Math.round((n ?? 0) * 100) / 100;
 const LAST_WEEK = 17;
 
+// ---------- NFL schedule and game status ----------
+const nfl = { teams: {}, games: {}, status: {} };
+try {
+  const pro = await get(`${host}/seasons/${season}?view=proTeamSchedules_wl`);
+  for (const t of pro.settings.proTeams) {
+    nfl.teams[t.id] = { abbrev: t.abbrev, name: `${t.location ?? ''} ${t.name ?? ''}`.trim(), bye: t.byeWeek };
+    for (const [w, list] of Object.entries(t.proGamesByScoringPeriod ?? {})) {
+      for (const g of list) {
+        (nfl.games[w] ??= {})[t.id] = { opp: g.homeProTeamId === t.id ? g.awayProTeamId : g.homeProTeamId, home: g.homeProTeamId === t.id, date: g.date, event: String(g.id) };
+      }
+    }
+  }
+} catch (e) { console.warn('Could not load the NFL schedule: ' + e.message); }
+
+// Loads one week of the NFL scoreboard into nfl.status and says whether every game has ended.
+// ESPN's fantasy side only marks a week final on Tuesday; the scoreboard knows sooner.
+const weekDone = new Map();
+async function scoreboard(week) {
+  if (weekDone.has(week)) return weekDone.get(week);
+  let complete = false;
+  try {
+    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=${week}&dates=${season}`);
+    if (res.ok) {
+      const events = (await res.json()).events ?? [];
+      complete = events.length > 0 && events.every(e => e.status?.type?.completed === true);
+      for (const e of events) {
+        const scores = {};
+        for (const c of e.competitions?.[0]?.competitors ?? []) scores[c.team?.id] = Number(c.score ?? 0);
+        nfl.status[e.id] = { state: e.status?.type?.state ?? 'pre', detail: e.status?.type?.shortDetail ?? '', scores };
+      }
+    }
+  } catch (e) { console.warn(`Could not check the NFL scoreboard for week ${week}: ${e.message}`); }
+  weekDone.set(week, complete);
+  return complete;
+}
+
+// A player's stat line for one game, from ESPN's raw stat ids.
+function statLine(s) {
+  if (!s) return '';
+  const n = k => Math.round(s[k] ?? 0);
+  const yds = k => `${n(k)} ${n(k) === 1 ? 'yd' : 'yds'}`;
+  const parts = [];
+  if (n(0) > 0) parts.push(`${n(1)}/${n(0)}, ${yds(3)}${n(4) ? `, ${n(4)} TD` : ''}${n(20) ? `, ${n(20)} INT` : ''}`);
+  if (n(23) > 0) parts.push(`${n(23)} car, ${yds(24)}${n(25) ? `, ${n(25)} TD` : ''}`);
+  if (n(58) > 0 || n(53) > 0) parts.push(`${n(53)} rec${n(58) ? ` on ${n(58)} tgt` : ''}, ${yds(42)}${n(43) ? `, ${n(43)} TD` : ''}`);
+  if (n(72) > 0) parts.push(`${n(72)} fumble${n(72) > 1 ? 's' : ''} lost`);
+  return parts.join(' · ');
+}
+
 // Player id -> name, for roster moves.
 const names = new Map();
 try {
-  const players = await get(`${host}/seasons/${env.ESPN_SEASON}/players?view=players_wl&scoringPeriodId=0`, { filterActive: { value: true } });
+  const players = await get(`${host}/seasons/${season}/players?view=players_wl&scoringPeriodId=0`, { filterActive: { value: true } });
   for (const p of players) names.set(p.id, p.fullName);
 } catch (e) { console.warn('Could not load player names: ' + e.message); }
 
+// Players who need a card: everyone on a roster in the last two weeks. id -> last news time.
+const rostered = new Map();
+
 async function fetchLeague({ slug, idVar }) {
-  const base = `${host}/seasons/${env.ESPN_SEASON}/segments/0/leagues/${env[idVar]}`;
+  const base = `${host}/seasons/${season}/segments/0/leagues/${env[idVar]}`;
   const league = await get(`${base}?${views('mSettings', 'mTeam', 'mStatus', 'mMatchupScore', 'mStandings')}`);
   const current = league.scoringPeriodId;
   const lastFetched = Math.min(current, LAST_WEEK);
@@ -77,8 +134,11 @@ async function fetchLeague({ slug, idVar }) {
         const roster = side.rosterForCurrentScoringPeriod;
         const lineup = (roster?.entries ?? []).map(e => {
           const p = e.playerPoolEntry?.player ?? {};
-          const proj = (p.stats ?? []).find(s => s.statSourceId === 1 && s.scoringPeriodId === w && s.statSplitTypeId === 1);
+          const mine = s => s.scoringPeriodId === w && s.statSplitTypeId === 1;
+          const proj = (p.stats ?? []).find(s => s.statSourceId === 1 && mine(s));
+          const actual = (p.stats ?? []).find(s => s.statSourceId === 0 && mine(s));
           if (p.fullName) names.set(e.playerId, p.fullName);
+          if (w >= lastFetched - 1) rostered.set(e.playerId, p.lastNewsDate ?? null);
           return {
             slot: e.lineupSlotId,
             id: e.playerId,
@@ -88,6 +148,8 @@ async function fetchLeague({ slug, idVar }) {
             pts: round(e.playerPoolEntry?.appliedStatTotal),
             proj: round(proj?.appliedTotal),
             locked: !!e.playerPoolEntry?.lineupLocked,
+            inj: p.injuryStatus ?? null,
+            line: statLine(actual?.stats),
           };
         });
         const pts = side.pointsByScoringPeriod?.[w] ?? side.totalPointsLive ?? roster?.appliedStatTotal ?? side.totalPoints ?? 0;
@@ -116,16 +178,8 @@ async function fetchLeague({ slug, idVar }) {
     } catch (e) { console.warn(`${slug}: could not load week ${w} roster moves: ${e.message}`); }
   }
 
-  // ESPN's fantasy side only marks a week final on Tuesday. The NFL scoreboard knows sooner:
-  // once every NFL game of the week is over, the fantasy scores are in.
-  let currentWeekComplete = false;
-  try {
-    const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?seasontype=2&week=${current}&dates=${env.ESPN_SEASON}`);
-    if (res.ok) {
-      const events = (await res.json()).events ?? [];
-      currentWeekComplete = events.length > 0 && events.every(e => e.status?.type?.completed === true);
-    }
-  } catch (e) { console.warn('Could not check the NFL scoreboard: ' + e.message); }
+  const currentWeekComplete = await scoreboard(current);
+  if (current > 1) await scoreboard(current - 1);
 
   const sched = league.settings.scheduleSettings;
   const out = {
@@ -157,6 +211,72 @@ async function fetchLeague({ slug, idVar }) {
   mkdirSync(join(root, 'data'), { recursive: true });
   writeFileSync(join(root, 'data', `${slug}.json`), JSON.stringify(out));
   console.log(`${useCookie ? 'Used login cookies. ' : ''}Saved data/${slug}.json: ${out.name}, week ${current}${currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${transactions.length} roster moves`);
+  return base;
 }
 
-for (const l of LEAGUES) await fetchLeague(l);
+let anyBase = null;
+for (const l of LEAGUES) anyBase = await fetchLeague(l);
+writeFileSync(join(root, 'data', 'nfl.json'), JSON.stringify(nfl));
+
+// ---------- Player cards ----------
+const players = {};
+const ids = [...rostered.keys()];
+for (let i = 0; i < ids.length; i += 40) {
+  try {
+    const d = await get(`${anyBase}?view=kona_player_info`, {
+      players: { filterIds: { value: ids.slice(i, i + 40) }, filterStatsForTopScoringPeriodIds: { value: 18, additionalValue: [`00${season}`, `10${season}`] } },
+    });
+    for (const e of d.players ?? []) {
+      const p = e.player ?? {};
+      const stats = (p.stats ?? []).filter(s => String(s.seasonId) === String(season));
+      const log = {};
+      for (const s of stats) if (s.statSourceId === 0 && s.statSplitTypeId === 1) log[s.scoringPeriodId] = round(s.appliedTotal);
+      players[e.id] = {
+        name: p.fullName,
+        pos: p.defaultPositionId,
+        pro: p.proTeamId,
+        jersey: p.jersey ?? null,
+        inj: p.injuryStatus ?? null,
+        pts: round(stats.find(s => s.statSourceId === 0 && s.statSplitTypeId === 0)?.appliedTotal),
+        rank: e.ratings?.['0']?.positionalRanking ?? null,
+        owned: p.ownership?.percentOwned ?? null,
+        started: p.ownership?.percentStarted ?? null,
+        log,
+        newsAt: p.lastNewsDate ?? rostered.get(e.id) ?? null,
+        news: [],
+      };
+    }
+  } catch (e) { console.warn('Could not load player cards: ' + e.message); }
+}
+
+// News. The copy of players.json already on the site is the cache: a player's news is only
+// fetched again when ESPN reports a newer item for them.
+let cached = {};
+try {
+  const res = await fetch(`${SITE}/data/players.json`);
+  if (res.ok) cached = (await res.json()).players ?? {};
+} catch { /* first run, or the site is unreachable: fetch everything */ }
+
+const needNews = [];
+for (const [id, p] of Object.entries(players)) {
+  if (!p.newsAt || Number(id) < 0) continue;
+  const old = cached[id];
+  if (old?.newsAt === p.newsAt && Array.isArray(old.news)) p.news = old.news;
+  else needNews.push(id);
+}
+async function loadNews(id) {
+  try {
+    const res = await fetch(`https://site.api.espn.com/apis/fantasy/v2/games/ffl/news/players?limit=12&playerId=${id}`, { headers });
+    if (!res.ok) return;
+    // Written updates only (no video clips). Just the headline is kept; the page links to
+    // ESPN for the full story.
+    players[id].news = ((await res.json()).feed ?? [])
+      .filter(f => f.type === 'Rotowire' && f.headline)
+      .slice(0, 3)
+      .map(f => ({ at: f.published, text: String(f.headline).slice(0, 320), src: 'Rotowire' }));
+  } catch { /* leave this player's news empty */ }
+}
+for (let i = 0; i < needNews.length; i += 6) await Promise.all(needNews.slice(i, i + 6).map(loadNews));
+
+writeFileSync(join(root, 'data', 'players.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), players }));
+console.log(`Saved data/players.json: ${Object.keys(players).length} players, news refreshed for ${needNews.length}`);

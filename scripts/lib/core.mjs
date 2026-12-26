@@ -138,11 +138,12 @@ export function ui(model, base) {
       <tr class="bench"><td class="slot">BN</td><td>Left on the bench</td><td class="num">${fmt(benchPts)}</td></tr></table></div>`;
   };
   // A game with its write-up.
-  const storyCard = ({ label, labelCls = '', tags = [], status, rows, headline = '', text, extra = '', week, a, b, hero }) => `<article class="story-card ${hero ? 'hero-game' : ''}">
+  const storyCard = ({ label, labelCls = '', tags = [], status, rows, headline = '', text, extra = '', week, a, b, hero, more = '' }) => `<article class="story-card ${hero ? 'hero-game' : ''}">
     <div class="story-head"><span class="tag ${labelCls}">${esc(label)}</span><span class="tags">${tags.map(t => `<span class="chip chip-tag ${t.startsWith('Boaters') ? 'chip-hero' : ''}">${esc(t)}</span>`).join('')}${statusChip(status)}</span></div>
     ${rows}${extra}
     ${headline ? `<h3 class="hl">${headline}</h3>` : ''}<p class="story">${text}</p>
     ${status === 'upcoming' ? '' : `<details><summary>Starting lineups</summary><div class="lineups">${lineupTable(week, a)}${lineupTable(week, b)}</div></details>`}
+    ${more ? `<a class="more more-row" href="${more}">Full matchup: projections, injuries, player profiles →</a>` : ''}
   </article>`;
   const gameCard = ({ title = '', status = 'upcoming', rows, note = '', hero = false }) => `<div class="game ${status} ${hero ? 'hero-game' : ''}">
     ${title || status !== 'upcoming' ? `<div class="game-head"><span>${esc(title)}</span>${statusChip(status)}</div>` : ''}${rows}${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
@@ -282,6 +283,9 @@ h4{font-size:14px;color:var(--muted);font-weight:700;margin:0 0 8px}
 .proj b{color:var(--text)}.proj .boost{color:var(--boat2)}
 .story{margin:0;padding:12px 14px 14px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}
 .story b{color:var(--text)}
+.more{color:var(--flag);font-weight:600;font-size:14px;text-decoration:none}
+.more:hover{text-decoration:underline}
+.more-row{display:block;padding:10px 14px;border-top:1px solid var(--line)}
 .hl{display:block;font-size:23px;line-height:1.08;margin:0;padding:14px 14px 0;border-top:1px solid var(--line);color:#fff;font-style:italic}
 .hl+.story{border-top:0;padding-top:8px}
 .lead{font-size:17px;line-height:1.6;color:var(--soft);border-left:4px solid var(--turf2);padding:2px 0 2px 16px;margin:0 0 22px;max-width:82ch}
@@ -416,7 +420,7 @@ footer .hash{opacity:.35;margin-bottom:22px}
 @media(max-width:640px){.boaters-top,.welcome{flex-direction:column;text-align:center}.boaters-record{justify-content:center}.boaters{padding:20px 14px}.lineups{grid-template-columns:1fr}.grid,.cards{grid-template-columns:1fr}.crest{width:150px}.welcome p{margin-inline:auto}}
 `;
 
-export function shell({ base, path, title, description, ogImage, kicker, h1, flag, lede, updated, nav, body }) {
+export function shell({ base, path, title, description, ogImage, kicker, h1, flag, lede, updated, nav, body, extraCss = '', extraBody = '' }) {
   const url = `${SITE}/${path}`;
   const image = `${SITE}/assets/${ogImage}`;
   return `<!doctype html>
@@ -445,7 +449,7 @@ export function shell({ base, path, title, description, ogImage, kicker, h1, fla
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<style>${css(base)}</style>
+<style>${css(base)}${extraCss}</style>
 </head>
 <body>
 <header class="field">
@@ -466,6 +470,7 @@ ${nav?.length ? `<nav><div class="wrap">${nav.map(n => `<a href="${n.href}"${n.h
 ${body}
 </main>
 <footer><div class="wrap"><div class="hash"></div>Scores and rosters from ESPN Fantasy Football. Brackets and write-ups by this site.<br>Boaters coverage is proudly and entirely biased. Title odds, boosted projections and Boaters facts are jokes, not information.</div></footer>
+${extraBody}
 </body>
 </html>
 `;
