@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ui, shell, esc, fmt } from './lib/core.mjs';
 import { SUBS } from './extras.mjs';
+import { ODDS_CSS } from './lib/odds.mjs';
 
 const clientJs = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib', 'profile.client.js'), 'utf8');
 
@@ -220,7 +221,7 @@ dialog.pd::backdrop{background:#000b}
       ...(otherLeague ? [{ href: `${base}${otherLeague.path}matchups/`, label: `${otherLeague.name} matchups →`, home: true }] : []),
     ],
     body,
-    extraCss: css + wpCss,
+    extraCss: css + wpCss + ODDS_CSS + '.mx .bk{border-top:0;border-bottom:1px solid var(--line)}',
     extraBody: `<dialog id="pd" class="pd" aria-labelledby="pd-name"></dialog>
 <script type="application/json" id="pdata">${json}</script>
 <script>${clientJs}</script>`,

@@ -31,11 +31,15 @@ const readJson = (file, empty) => (existsSync(file) ? JSON.parse(readFileSync(fi
 const extras = {
   players: readJson(join(root, 'data', 'players.json'), { players: {} }),
   nfl: readJson(join(root, 'data', 'nfl.json'), { teams: {}, games: {}, status: {} }),
+  // The betting lines saved by earlier updates (see lib/odds.mjs).
+  lines: readJson(join(root, 'data', 'lines.json'), {}),
   history: {
     degenerates: readJson(join(root, 'content', 'history', 'degenerates.json'), null),
     keepers: readJson(join(root, 'content', 'history', 'keepers.json'), null),
   },
 };
+
+for (const slug of ['degenerates', 'keepers']) extras.lines[slug] ??= {};
 
 // League pages live one folder down, so their links back to shared files start with "../".
 const leagues = [buildDegenerates(root, stories, '../', extras), buildKeepers(root, stories, '../', extras)];
@@ -72,6 +76,16 @@ if (existsSync(join(root, 'data', 'players.json'))) {
   mkdirSync(join(root, 'dist', 'data'), { recursive: true });
   cpSync(join(root, 'data', 'players.json'), join(root, 'dist', 'data', 'players.json'));
 }
+// Likewise the betting lines: the next update reads back what was opened and locked here.
+// Lines from an earlier season are dropped, so each season starts a new book.
+const season = leagues[0].m.data.season;
+const lines = {};
+for (const L of leagues) {
+  lines[L.m.slug] = Object.fromEntries(Object.entries(extras.lines[L.m.slug]).filter(([, rec]) => !rec.season || rec.season === season));
+  for (const rec of Object.values(lines[L.m.slug])) rec.season = season;
+}
+mkdirSync(join(root, 'dist', 'data'), { recursive: true });
+writeFileSync(join(root, 'dist', 'data', 'lines.json'), JSON.stringify(lines));
 // Hand-made pages that are published as they are (not linked from the site's navigation).
 if (existsSync(join(root, 'static'))) cpSync(join(root, 'static'), join(root, 'dist'), { recursive: true });
 console.log(`Built dist/: home, 2 league pages, 2 matchup pages, ${pages} extra pages, ${leagues.reduce((s, L) => s + L.results.length, 0)} result pages (${cards.length} with a card to draw)`);

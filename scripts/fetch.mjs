@@ -2,6 +2,7 @@
 //   data/<slug>.json   one file per league: teams, schedule, weekly scores and lineups
 //   data/nfl.json      NFL teams, who plays whom each week, and live game status
 //   data/players.json  a card for every rostered player: season numbers, game log, news
+//   data/lines.json    the betting lines opened and locked by earlier updates (the site's own copy)
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -318,3 +319,12 @@ for (let i = 0; i < needNews.length; i += 6) await Promise.all(needNews.slice(i,
 
 writeFileSync(join(root, 'data', 'players.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), players }));
 console.log(`Saved data/players.json: ${Object.keys(players).length} players, news refreshed for ${needNews.length}`);
+
+// Betting lines. The book has to remember the line it posted at kickoff, and the copy of
+// lines.json already on the site is that memory. If the site can't be reached, any copy
+// from an earlier run on this machine is left in place.
+try {
+  const res = await fetch(`${SITE}/data/lines.json`);
+  if (res.ok) { writeFileSync(join(root, 'data', 'lines.json'), JSON.stringify(await res.json())); console.log('Saved data/lines.json'); }
+  else console.log(`No saved betting lines on the site yet (HTTP ${res.status})`);
+} catch (e) { console.warn('Could not load the saved betting lines: ' + e.message); }

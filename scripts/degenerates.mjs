@@ -164,7 +164,7 @@ export function buildDegenerates(root, stories, base, extras) {
     return [...top, ...qf, ...rest];
   })();
   const ctx = {
-    league: 'Downtown Degenerates', leaguePath: 'degenerates/', ogImage: 'og-degenerates.png', stories, nfl: extras.nfl, history: extras.history?.degenerates,
+    league: 'Downtown Degenerates', leaguePath: 'degenerates/', ogImage: 'og-degenerates.png', stories, nfl: extras.nfl, history: extras.history?.degenerates, lines: extras.lines?.degenerates,
     games: [...regList, ...games.filter(g => g.ready)], champion, place, finalOrder, heroOut: eliminated.has(HERO),
     scenario: {
       tags: [[4, 'Seeding tournament', 'good'], [12, 'Play-in', 'warn']], cuts: [5], pairsTitle: 'Week 12 pairings',
@@ -176,13 +176,14 @@ export function buildDegenerates(root, stories, base, extras) {
 
   const story = g => { const t = tell(g); return u.storyCard({
     label: g.label, labelCls: `tag-${g.bracket}`, tags: t.tags, status: g.status,
-    rows: gameRow(g, 'a') + gameRow(g, 'b'), extra: X.probRow(g), headline: t.headline, text: t.text, week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
+    rows: gameRow(g, 'a') + gameRow(g, 'b'), extra: X.probRow(g) + X.oddsBlock(g), headline: t.headline, text: t.text, week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
     share: g.status === 'final' ? `results/${g.id}/` : '',
   }); };
   const thisWeek = Math.min(openWeek, LAST_WEEK);
   const thisGames = regSeasonDone && openWeek <= LAST_WEEK ? games.filter(g => g.week === thisWeek && g.ready) : [];
   const lastGames = games.filter(g => g.week === openWeek - 1 && g.status === 'final');
   const liveNow = thisGames.some(g => g.status === 'live');
+  ctx.thisGames = thisGames; ctx.lastGames = lastGames;
   const inThis = new Set(thisGames.flatMap(g => [g.aTeam, g.bTeam]));
   const resting = thisGames.length ? data.teams.filter(t => !inThis.has(t.id) && !eliminated.has(t.id)) : [];
 
@@ -364,7 +365,7 @@ ${X.hubSection()}`;
       ...(thisSection ? [{ href: '#week', label: liveNow ? 'Live' : 'Up next' }] : []),
       { href: '#presser', label: 'Press conference' }, { href: '#power', label: 'Power rankings' },
       { href: '#brackets', label: 'Brackets' }, { href: '#standings', label: 'Standings' }, { href: '#numbers', label: 'Numbers' }, { href: '#moves', label: 'Moves' },
-      { href: 'matchups/', label: 'Full matchups' }, { href: '#more', label: 'Trophies, grades and more' },
+      { href: 'odds/', label: 'Sportsbook' }, { href: 'matchups/', label: 'Full matchups' }, { href: '#more', label: 'Trophies, grades and more' },
       { href: `${base}keepers/`, label: 'Keepers and Sleepers →', home: true },
     ],
     body, extraCss: X.css,
@@ -384,7 +385,7 @@ ${X.hubSection()}`;
   };
   console.log(`degenerates: week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${eliminated.size} eliminated, ${lastGames.length} recaps, ${thisGames.length} games this week`);
   const forPage = g => ({ id: g.id, week: g.week, aTeam: g.aTeam, bTeam: g.bTeam, aPts: g.aPts, bPts: g.bPts, status: g.status, winner: g.winner,
-    label: g.label, aSeed: displaySeed(g, g.aTeam, g.a), bSeed: displaySeed(g, g.bTeam, g.b), probHtml: X.probRow(g, { honest: true }) });
+    label: g.label, aSeed: displaySeed(g, g.aTeam, g.a), bSeed: displaySeed(g, g.bTeam, g.b), probHtml: X.probRow(g, { honest: true }) + X.oddsBlock(g) });
   const matchupsHtml = buildMatchups(m, {
     league: 'Downtown Degenerates', leaguePath: 'degenerates/', ogImage: 'og-degenerates.png', ...extras,
     otherLeague: { name: 'Keepers and Sleepers', path: 'keepers/' },

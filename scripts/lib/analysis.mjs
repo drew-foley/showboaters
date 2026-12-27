@@ -107,8 +107,8 @@ export function powerRankings(m) {
   return { week: lastDone, ranks: latest, history };
 }
 
-// ---------- Win probability ----------
-const phi = z => { // normal cumulative distribution
+// ---------- Win probability and betting lines ----------
+export const phi = z => { // normal cumulative distribution
   const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989423 * Math.exp(-z * z / 2);
   const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
   return z > 0 ? 1 - p : p;
@@ -125,30 +125,42 @@ export function gameLeft(detail = '') {
   const mins = c ? Number(c[1]) + Number(c[2]) / 60 : 7.5;
   return Math.min(1, ((4 - n) * 15 + mins) / 60);
 }
+// What a starter is expected to score, and how far off that usually is. Fitted to both
+// leagues' 2026 results (3,200 starts): ESPN's projections run about right for every
+// position but defenses, which beat theirs, and a player's miss grows with his projection.
+const BIAS = { 1: 0.98, 2: 0.96, 3: 1, 4: 0.96, 5: 1, 16: 1.14 };
+export const playerMean = p => (p.proj > 0 ? p.proj * (BIAS[p.pos] ?? 1) : 0);
+export const playerSd = p => (p.proj > 0 ? (p.pos === 16 ? 5.6 : p.pos === 5 ? 4.5 : 3.2 + 0.33 * p.proj) : 0);
+// Teammates' scores move together a little, so a lineup swings more than its players would
+// separately. This brings the team figure up to what was observed (about 21.6 points).
+const TEAM_SPREAD = 1.17;
+
+// Where one team's week is heading: the expected final score and the uncertainty left in it.
+// pregame: ignore everything that has been played and price the lineup from projections alone.
+export function outlook(m, nfl, week, id, { pregame = false } = {}) {
+  const starters = m.starters(week, id);
+  if (!starters.length) return null;
+  let mean = 0, variance = 0, left = 0, open = 0;
+  for (const p of starters) {
+    const game = nfl.games?.[week]?.[p.pro];
+    const st = game ? nfl.status?.[game.event] : null;
+    const state = pregame ? 'pre' : !game ? 'none' : st?.state ?? 'pre';
+    const mu = playerMean(p), sd = playerSd(p);
+    if (state === 'pre') { mean += mu; variance += sd * sd; if (!pregame) { left++; open++; } }
+    else if (state === 'in') { const f = gameLeft(st.detail); mean += p.pts + mu * f; variance += sd * sd * f; left++; }
+    else mean += p.pts;
+  }
+  return { mean, variance: variance * TEAM_SPREAD, left, open, starters: starters.map(p => [p.id, p.name, p.proj, p.pos]) };
+}
 // Chance that team a beats team b in a game this week, from what is already scored and
 // ESPN's projections for whoever is left. Returns null when there is nothing to go on.
 export function winProbability(m, nfl, g) {
   if (g.status === 'final' || g.aTeam == null || g.bTeam == null) return null;
-  const side = id => {
-    const starters = m.starters(g.week, id);
-    if (!starters.length) return null;
-    let exp = 0, variance = 0, left = 0;
-    for (const p of starters) {
-      const game = nfl.games?.[g.week]?.[p.pro];
-      const st = game ? nfl.status?.[game.event] : null;
-      const state = !game ? 'none' : st?.state ?? 'pre';
-      const sd = 0.45 * p.proj + 3;
-      if (state === 'pre') { exp += p.proj; variance += sd * sd; left++; }
-      else if (state === 'in') { const f = gameLeft(st.detail); exp += p.pts + p.proj * f; variance += sd * sd * f; left++; }
-      else exp += p.pts;
-    }
-    return { exp, variance, left };
-  };
-  const a = side(g.aTeam), b = side(g.bTeam);
+  const a = outlook(m, nfl, g.week, g.aTeam), b = outlook(m, nfl, g.week, g.bTeam);
   if (!a || !b) return null;
   const sd = Math.sqrt(a.variance + b.variance);
-  const p = sd < 0.01 ? (a.exp > b.exp ? 1 : a.exp < b.exp ? 0 : 0.5) : phi((a.exp - b.exp) / sd);
-  return { a: p, b: 1 - p, aExp: a.exp, bExp: b.exp, aLeft: a.left, bLeft: b.left };
+  const p = sd < 0.01 ? (a.mean > b.mean ? 1 : a.mean < b.mean ? 0 : 0.5) : phi((a.mean - b.mean) / sd);
+  return { a: p, b: 1 - p, aExp: a.mean, bExp: b.mean, aLeft: a.left, bLeft: b.left };
 }
 
 // ---------- Draft value ----------

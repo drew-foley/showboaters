@@ -10,6 +10,8 @@ import { reportPage } from './pages/report.mjs';
 import { draftPage } from './pages/draft.mjs';
 import { rivalryPage } from './pages/rivalries.mjs';
 import { scenarioPage } from './pages/scenarios.mjs';
+import { oddsPage } from './pages/odds.mjs';
+import { createBook, ODDS_CSS } from './lib/odds.mjs';
 
 function hash(str) {
   let h = 2166136261;
@@ -30,10 +32,11 @@ export const SUBS = [
   ['draft', 'Draft and keepers', 'Who drafted best, the steals, the busts, and who is worth keeping.'],
   ['rivalries', 'Rivalries', 'All-time head-to-head records between every pair of teams.'],
   ['scenarios', 'Scenario machine', 'Pick the winners yourself and watch the seeds move.'],
+  ['odds', 'Sportsbook', 'A spread, moneyline and total for every game, at kickoff and live.'],
   ['matchups', 'Full matchups', 'Every player in every game: projections, injuries and profiles.'],
 ];
 
-const EXTRA_CSS = `
+const EXTRA_CSS = ODDS_CSS + `
 .wp{padding:9px 14px 10px;border-top:1px solid var(--line);background:var(--bg2)}
 .wp-cap{display:flex;justify-content:space-between;gap:10px;font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
 .wp-row{display:flex;align-items:center;gap:8px;font:400 17px Anton,sans-serif;font-variant-numeric:tabular-nums}
@@ -82,6 +85,7 @@ export function createExtras(m, ctx) {
   const cards = reportCards(m);
   const power = powerRankings(m);
   const draft = draftReport(m);
+  const book = createBook(m, { nfl, store: ctx.lines });
 
   // ---------- Win probability ----------
   const probs = new Map();
@@ -248,7 +252,7 @@ export function createExtras(m, ctx) {
   // ---------- Home page scoreboard ----------
   const ticker = games => games.map(g => {
     const p = prob(g);
-    return { a: name(g.aTeam), b: name(g.bTeam), aPts: g.aPts, bPts: g.bPts, status: g.status, heroA: isHero(g.aTeam), heroB: isHero(g.bTeam), week: g.week, label: g.label ?? '', aProb: p ? p.a : null, href: `${leaguePath}matchups/#g-${g.id}` };
+    return { a: name(g.aTeam), b: name(g.bTeam), aPts: g.aPts, bPts: g.bPts, status: g.status, heroA: isHero(g.aTeam), heroB: isHero(g.bTeam), week: g.week, label: g.label ?? '', aProb: p ? p.a : null, line: book.short(g), href: `${leaguePath}matchups/#g-${g.id}` };
   });
 
   // ---------- Sub-pages ----------
@@ -265,16 +269,18 @@ export function createExtras(m, ctx) {
       body, extraCss: EXTRA_CSS + extraCss, extraBody,
     });
   }
-  const tools = { m, ctx, u: ui(m, '../../'), cards, power, draft, subShell, key, hash };
+  const tools = { m, ctx, u: ui(m, '../../'), cards, power, draft, subShell, key, hash, book };
   const pages = () => ({
     trophies: trophyPage(tools),
     'report-cards': reportPage(tools),
     draft: draftPage(tools),
     rivalries: rivalryPage(tools),
     scenarios: scenarioPage(tools),
+    odds: oddsPage(tools),
   });
 
-  return { prob, probRow, powerSection, presserSection, hubSection, ticker, pages, css: EXTRA_CSS, cards, draft, power };
+  const oddsBlock = g => book.block(g);
+  return { prob, probRow, oddsBlock, book, powerSection, presserSection, hubSection, ticker, pages, css: EXTRA_CSS, cards, draft, power };
 }
 
 // A page for one finished game, made to be texted: its link preview is the result card.

@@ -78,7 +78,7 @@ export function buildKeepers(root, stories, base, extras) {
     return [...top, ...qf, ...standings.filter(r => !placed.has(r.id)).map(r => ({ id: r.id, label: heroFinish(r.id, 'Missed the playoffs', 5) }))];
   })();
   const ctx = {
-    league: 'Keepers and Sleepers', leaguePath: 'keepers/', ogImage: 'og-keepers.png', stories, nfl: extras.nfl, history: extras.history?.keepers,
+    league: 'Keepers and Sleepers', leaguePath: 'keepers/', ogImage: 'og-keepers.png', stories, nfl: extras.nfl, history: extras.history?.keepers, lines: extras.lines?.keepers,
     games: [...allReg, ...bracket.filter(g => g.ready && regSeasonDone)], champion, place, finalOrder, heroOut: eliminated.has(HERO),
     scenario: {
       tags: [[2, 'First-round bye', 'good'], [SPOTS, 'In the playoffs', 'good'], [99, 'Out', 'out']], cuts: [SPOTS + 1], pairsTitle: 'Week 15 bracket',
@@ -104,7 +104,7 @@ export function buildKeepers(root, stories, base, extras) {
   }
   const story = g => { const t = tell(g); return u.storyCard({
     label: g.label, labelCls: g.kind === 1 ? 'tag-final' : '', tags: t.tags, status: g.status,
-    rows: rows(g), extra: projRow(g) + X.probRow(g), headline: t.headline, text: t.text, week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
+    rows: rows(g), extra: projRow(g) + X.probRow(g) + X.oddsBlock(g), headline: t.headline, text: t.text, week: g.week, a: g.aTeam, b: g.bTeam, hero: heroIn(g), more: `matchups/#g-${g.id}`,
     share: g.status === 'final' ? `results/${g.id}/` : '',
   }); };
   const gamesIn = week => week <= regWeeks ? regWeekGames(week) : bracket.filter(g => g.week === week && g.ready && regSeasonDone);
@@ -112,6 +112,7 @@ export function buildKeepers(root, stories, base, extras) {
   const thisGames = openWeek <= LAST_WEEK ? gamesIn(thisWeek) : [];
   const lastGames = openWeek > 1 ? gamesIn(openWeek - 1).filter(g => g.status === 'final') : [];
   const liveNow = thisGames.some(g => g.status === 'live');
+  ctx.thisGames = thisGames; ctx.lastGames = lastGames;
 
   const recapLead = narrator.lead('recap', openWeek - 1);
   const previewLead = narrator.lead('preview', thisWeek);
@@ -325,7 +326,7 @@ ${X.hubSection()}`;
       ...(thisSection ? [{ href: '#week', label: liveNow ? 'Live' : 'Up next' }] : []),
       { href: '#presser', label: 'Press conference' }, { href: '#power', label: 'Power rankings' },
       { href: '#playoffs', label: regSeasonDone ? 'Bracket' : 'Playoff picture' }, { href: '#teams', label: 'Team by team' }, { href: '#moves', label: 'Moves' },
-      { href: 'matchups/', label: 'Full matchups' }, { href: '#more', label: 'Trophies, grades and more' },
+      { href: 'odds/', label: 'Sportsbook' }, { href: 'matchups/', label: 'Full matchups' }, { href: '#more', label: 'Trophies, grades and more' },
       { href: `${base}degenerates/`, label: 'Downtown Degenerates →', home: true },
     ],
     body, extraCss: X.css,
@@ -347,7 +348,7 @@ ${X.hubSection()}`;
   };
   console.log(`keepers: week ${cur}${data.currentWeekComplete ? ' complete' : ''}, ${lastGames.length} recaps, ${thisGames.length} games this week`);
   const forPage = g => ({ id: g.id, week: g.week, aTeam: g.aTeam, bTeam: g.bTeam, aPts: g.aPts, bPts: g.bPts, status: g.status, winner: g.winner,
-    label: g.label, aSeed: seedOf(g.aTeam), bSeed: seedOf(g.bTeam), probHtml: X.probRow(g, { honest: true }) });
+    label: g.label, aSeed: seedOf(g.aTeam), bSeed: seedOf(g.bTeam), probHtml: X.probRow(g, { honest: true }) + X.oddsBlock(g) });
   const matchupsHtml = buildMatchups(m, {
     league: 'Keepers and Sleepers', leaguePath: 'keepers/', ogImage: 'og-keepers.png', ...extras,
     otherLeague: { name: 'Downtown Degenerates', path: 'degenerates/' },
