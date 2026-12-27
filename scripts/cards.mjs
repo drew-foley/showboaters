@@ -47,7 +47,7 @@ body::before{content:"";position:absolute;inset:0;background:repeating-linear-gr
 body::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 30%,transparent 30%,#04140ab3 100%)}
 .c{position:absolute;inset:0;z-index:2;padding:60px 70px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
 .k{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:36px;letter-spacing:.2em;text-transform:uppercase;color:#ffd21f}
-h1{margin:10px 0 26px;font-weight:400;font-size:${d.title.length > 26 ? 84 : d.title.length > 16 ? 108 : 132}px;line-height:1.02;text-transform:uppercase;font-style:italic;text-shadow:0 5px 0 #0b3d1c,0 12px 30px #000a;max-height:330px;overflow:hidden}
+h1{margin:10px 0 26px;font-weight:400;font-size:${d.title.length > 30 ? 72 : d.title.length > 22 ? 84 : d.title.length > 14 ? 98 : 128}px;padding:0 .12em;line-height:1.04;text-transform:uppercase;font-style:italic;text-shadow:0 5px 0 #0b3d1c,0 12px 30px #000a;max-height:330px;overflow:hidden}
 .s{display:inline-block;background:#ffd21f;color:#161200;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:38px;letter-spacing:.08em;text-transform:uppercase;padding:8px 26px;transform:skewX(-10deg);box-shadow:6px 6px 0 #0007}
 .f{position:absolute;bottom:26px;right:40px;z-index:2;font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:26px;letter-spacing:.14em;text-transform:uppercase;color:#ffffffb3}
 </style></head><body><div class="c"><div class="k">${esc(d.kicker)}</div><h1>${esc(d.title)}</h1><div class="s">${esc(d.sub)}</div></div><div class="f">showboaters.com</div></body></html>`;
