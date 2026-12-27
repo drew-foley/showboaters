@@ -9,7 +9,7 @@ export function trophyPage({ m, ctx, u, cards, draft, subShell }) {
   const { data, name, isHero, heroId: HERO, pts, starters, rec, standings, openWeek } = m;
   const { champion, place, finalOrder, games } = ctx;
   const B = id => `<b>${esc(name(id))}</b>`;
-  const lastDone = Math.min(openWeek - 1, 17);
+  const lastDone = Math.min(openWeek - 1, m.lastWeek);
   const done = champion != null;
   const finals = games.filter(g => g.status === 'final');
 

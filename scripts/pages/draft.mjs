@@ -13,7 +13,7 @@ export function draftPage({ m, ctx, u, draft, subShell }) {
     return subShell('draft', { title: 'Draft and keepers', h1: 'Draft and keepers', flag: `${data.season} draft`, lede: '', description: `${ctx.league} draft report.`, body: '<section><h2>No <em>draft</em> yet</h2><p class="sub">The draft report appears once the league has drafted.</p></section>' });
   }
   // Grades need some season to go on; before that, only the board and keeper costs are shown.
-  const graded = Math.min(m.openWeek - 1, 17) >= 4;
+  const graded = Math.min(m.openWeek - 1, m.lastWeek) >= 4;
   const posRank = p => (p.rank && POS[p.pos] ? `${POS[p.pos]}${p.rank}` : POS[p.pos] ?? '');
   const others = draft.teams.filter(t => !isHero(t.id));
   const curve = id => { const i = others.findIndex(t => t.id === id); return i === others.length - 1 ? 'F' : CURVE[Math.min(i, CURVE.length - 2)]; };
@@ -67,11 +67,19 @@ export function draftPage({ m, ctx, u, draft, subShell }) {
 .kp .sep td{font:700 11px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding-top:10px}
 .standings td .chip{margin-left:6px}
 `;
+  // The keeper report follows this site's own leagues' keeper rules, so guest leagues leave it out.
+  const keeperSection = ctx.keeperReport === false ? '' : `<section id="keepers">
+  <h2>Keeper <em>report</em></h2>
+  <p class="sub">What it would cost to keep each player next year, and who looks like the best value at that price.</p>
+  <div class="note-box"><b>The rules this uses.</b> A kept player costs a pick three rounds earlier than the round he went in this year. A player nobody drafted counts as a ${ordinal(draft.rounds + 1)}-rounder, so he costs a ${ordinal(draft.rounds - 2)}. If a team's two keepers land in the same round, one takes that round and the other takes the round before, owner's choice (marked *). Players taken in the first three rounds are listed separately, since three rounds earlier would be before the draft starts.</div>
+  <p class="fine" style="margin-bottom:16px">Value is judged on this season's scoring, at a full-season pace for players who missed games. It knows nothing about age, contracts or next year's depth chart. Defenses are left out of the recommendations.</p>
+  <div class="cards">${keeperCards}</div>
+</section>`;
   return subShell('draft', {
     title: 'Draft and keepers', h1: 'Draft and keepers', flag: `${data.season} draft · graded with hindsight`,
     lede: 'Who won draft night, who would like a do-over, and who is worth keeping for next year.',
     description: `${ctx.league} draft report: team grades, steals, busts and the keeper costs for next season.`,
-    sections: graded ? [['grades', 'Draft grades'], ['steals', 'Steals'], ['busts', 'Busts'], ['keepers', 'Keepers'], ['board', 'Draft board']] : [['grades', 'Draft grades'], ['board', 'Draft board']],
+    sections: graded ? [['grades', 'Draft grades'], ['steals', 'Steals'], ['busts', 'Busts'], ...(ctx.keeperReport === false ? [] : [['keepers', 'Keepers']]), ['board', 'Draft board']] : [['grades', 'Draft grades'], ['board', 'Draft board']],
     extraCss: css,
     body: !graded ? `
 <section id="grades">
@@ -101,13 +109,7 @@ export function draftPage({ m, ctx, u, draft, subShell }) {
   <p class="sub">Early picks that returned the least. Injuries count, because fantasy football is not fair.</p>
   ${pickTable(busts)}
 </section>
-<section id="keepers">
-  <h2>Keeper <em>report</em></h2>
-  <p class="sub">What it would cost to keep each player next year, and who looks like the best value at that price.</p>
-  <div class="note-box"><b>The rules this uses.</b> A kept player costs a pick three rounds earlier than the round he went in this year. A player nobody drafted counts as a ${ordinal(draft.rounds + 1)}-rounder, so he costs a ${ordinal(draft.rounds - 2)}. If a team's two keepers land in the same round, one takes that round and the other takes the round before, owner's choice (marked *). Players taken in the first three rounds are listed separately, since three rounds earlier would be before the draft starts.</div>
-  <p class="fine" style="margin-bottom:16px">Value is judged on this season's scoring, at a full-season pace for players who missed games. It knows nothing about age, contracts or next year's depth chart. Defenses are left out of the recommendations.</p>
-  <div class="cards">${keeperCards}</div>
-</section>
+${keeperSection}
 <section id="board">
   <h2>Draft <em>board</em></h2>
   <p class="sub">Every pick, with what it scored. Finish is the player's rank at his position, from ESPN.</p>

@@ -4,15 +4,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ui, shell, esc, fmt } from './lib/core.mjs';
+import { ui, shell, esc, fmt, SLOT_NAMES, POS_NAMES, slotRank } from './lib/core.mjs';
 import { SUBS } from './extras.mjs';
 import { ODDS_CSS } from './lib/odds.mjs';
 
 const clientJs = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'lib', 'profile.client.js'), 'utf8');
 
-const POS = { 1: 'QB', 2: 'RB', 3: 'WR', 4: 'TE', 5: 'K', 16: 'D/ST' };
-const SLOT = { 0: 'QB', 2: 'RB', 4: 'WR', 6: 'TE', 16: 'D/ST', 17: 'K', 23: 'FLEX', 20: 'BE', 21: 'IR' };
-const SLOT_ORDER = [0, 2, 4, 6, 23, 16, 17];
+const POS = POS_NAMES;
+const SLOT = SLOT_NAMES;
 const INJ = {
   QUESTIONABLE: ['Q', 'Questionable'], DOUBTFUL: ['D', 'Doubtful'], OUT: ['O', 'Out'],
   INJURY_RESERVE: ['IR', 'Injured reserve'], SUSPENSION: ['SUSP', 'Suspended'], DAY_TO_DAY: ['DTD', 'Day to day'],
@@ -21,8 +20,8 @@ const kick = new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric
 
 // m: the league model. sections: [{ id, title, sub, games }], where each game is
 // { id, week, aTeam, bTeam, aPts, bPts, status, winner, label, aSeed, bSeed }.
-export function buildMatchups(m, { league, leaguePath, ogImage, sections, players, nfl, otherLeague }) {
-  const base = '../../';
+export function buildMatchups(m, { league, leaguePath, ogImage, sections, players, nfl, otherLeague, up = '../', subs }) {
+  const base = `${up}../`;
   const u = ui(m, base);
   const { name, isHero, lineupOf } = m;
   const cards = players?.players ?? {};
@@ -47,7 +46,7 @@ export function buildMatchups(m, { league, leaguePath, ogImage, sections, player
     if (embed[p.id]) return;
     const c = cards[p.id] ?? {};
     const team = nfl.teams?.[p.pro] ?? {};
-    const lastWeek = Math.min(m.cur, 17);
+    const lastWeek = Math.min(m.cur, m.lastWeek);
     const log = [];
     for (let w = 1; w <= lastWeek; w++) {
       const v = c.log?.[w];
@@ -86,7 +85,7 @@ export function buildMatchups(m, { league, leaguePath, ogImage, sections, player
   function teamBox(g, teamId, seed, score) {
     const final = g.status === 'final';
     const lineup = lineupOf(g.week, teamId);
-    const starters = lineup.filter(p => p.slot !== 20 && p.slot !== 21).sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+    const starters = lineup.filter(p => p.slot !== 20 && p.slot !== 21).sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
     const bench = lineup.filter(p => p.slot === 20).sort((a, b) => b.proj - a.proj);
     const ir = lineup.filter(p => p.slot === 21);
     const sum = (list, k) => list.reduce((s, p) => s + p[k], 0);
@@ -207,7 +206,7 @@ dialog.pd::backdrop{background:#000b}
   const json = JSON.stringify(embed).replace(/</g, '\\u003c');
   const first = live[0];
   return shell({
-    base, path: `${leaguePath}matchups/`, title: `${league} matchups · Showboaters`,
+    base, rename: m.rename, path: `${leaguePath}matchups/`, title: `${league} matchups · Showboaters`,
     description: `Full ${league} matchups: projections, live scores, injury status and player profiles.`,
     ogImage,
     kicker: league, h1: 'Full matchups', flag: first ? first.flag : 'Season complete',
@@ -216,7 +215,7 @@ dialog.pd::backdrop{background:#000b}
     nav: [
       { href: '../', label: `← ${league}`, home: true },
       ...live.map(s => ({ href: `#${s.id}`, label: s.nav })),
-      ...SUBS.filter(([p]) => p !== 'matchups').map(([p, label]) => ({ href: `../${p}/`, label, home: true })),
+      ...SUBS.filter(([p]) => p !== 'matchups' && (!subs || subs.includes(p))).map(([p, label]) => ({ href: `../${p}/`, label, home: true })),
       { href: base, label: 'Showboaters home', home: true },
       ...(otherLeague ? [{ href: `${base}${otherLeague.path}matchups/`, label: `${otherLeague.name} matchups →`, home: true }] : []),
     ],

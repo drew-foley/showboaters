@@ -13,11 +13,30 @@ export const ordinal = n => {
   return n + (v >= 11 && v <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 };
 
+// Lineup slots, by ESPN's ids, in the order a lineup is listed. 20 is the bench, 21 injured reserve.
+export const SLOT_NAMES = { 0: 'QB', 1: 'TQB', 2: 'RB', 3: 'RB/WR', 4: 'WR', 5: 'WR/TE', 6: 'TE', 7: 'OP', 8: 'DT', 9: 'DE', 10: 'LB', 11: 'DL', 12: 'CB', 13: 'S', 14: 'DB', 15: 'DP', 16: 'D/ST', 17: 'K', 18: 'P', 19: 'HC', 20: 'BE', 21: 'IR', 23: 'FLEX' };
+const SLOT_LIST = [0, 1, 2, 3, 4, 5, 6, 23, 7, 16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15];
+export const slotRank = s => { const i = SLOT_LIST.indexOf(s); return i < 0 ? 99 : i; };
+export const POS_NAMES = { 1: 'QB', 2: 'RB', 3: 'WR', 4: 'TE', 5: 'K', 7: 'P', 9: 'DT', 10: 'DE', 11: 'LB', 12: 'CB', 13: 'S', 14: 'HC', 16: 'D/ST' };
+
+// The commentary is written about "the Boaters". On a guest league's pages the same lines
+// are told about that league's chosen team, under the nickname its owner picked.
+export function heroRenamer(nick) {
+  if (!nick) return s => s;
+  const single = nick.length > 4 && /[^s]s$/i.test(nick) ? nick.slice(0, -1) : nick;
+  const n = esc(nick), one = esc(single), poss = esc(/s$/i.test(nick) ? `${nick}'` : `${nick}'s`);
+  return s => String(s ?? '').replace(/(?:Showb|B)oaters(?:'|&#39;)/g, poss).replace(/(?:Showb|B)oaters/g, n).replace(/(?:Showb|B)oater/g, one);
+}
+
 // ---------- League model ----------
 // regWeeks: how many weeks count as regular season. heroId: the Showboaters' ESPN team id.
-export function loadLeague(root, slug, { heroId, regWeeks } = {}) {
-  const data = JSON.parse(readFileSync(join(root, 'data', `${slug}.json`), 'utf8'));
+// file: where the data is, if not data/<slug>.json. lastWeek: the season's final week.
+// nick: a guest league's name for its hero team. espnSeeds: rank teams the way ESPN does
+// (its tiebreakers and divisions) instead of by record and points.
+export function loadLeague(root, slug, { heroId, regWeeks, file, lastWeek, nick, espnSeeds } = {}) {
+  const data = JSON.parse(readFileSync(join(root, 'data', file ?? `${slug}.json`), 'utf8'));
   regWeeks ??= data.regWeeks;
+  lastWeek ??= data.lastWeek ?? LAST_WEEK;
   const cur = data.currentWeek;
   // The first week that is not finished yet. ESPN only rolls its own week over on Tuesday,
   // so a week also counts as done once every NFL game in it has ended.
@@ -26,8 +45,7 @@ export function loadLeague(root, slug, { heroId, regWeeks } = {}) {
   const name = id => teams.get(id)?.name ?? `Team ${id}`;
   const pts = (week, id) => data.weeks[week]?.[id]?.pts ?? 0;
   const lineupOf = (week, id) => data.weeks[week]?.[id]?.lineup ?? [];
-  const SLOT_ORDER = [0, 2, 4, 6, 23, 16, 17];
-  const starters = (week, id) => lineupOf(week, id).filter(p => p.slot !== 20 && p.slot !== 21).sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  const starters = (week, id) => lineupOf(week, id).filter(p => p.slot !== 20 && p.slot !== 21).sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
   const bench = (week, id) => lineupOf(week, id).filter(p => p.slot === 20);
   const projected = (week, id) => starters(week, id).reduce((s, p) => s + p.proj, 0);
 
@@ -67,6 +85,7 @@ export function loadLeague(root, slug, { heroId, regWeeks } = {}) {
   }
   // Seeding: record first, total points scored as the tiebreaker.
   const standings = [...rec.values()].sort((a, b) => (b.w + b.t / 2) - (a.w + a.t / 2) || b.pf - a.pf);
+  if (espnSeeds && data.teams.every(t => t.seed > 0)) standings.sort((a, b) => teams.get(a.id).seed - teams.get(b.id).seed);
   standings.forEach((r, i) => { r.seed = i + 1; });
   [...rec.values()].sort((a, b) => b.pf - a.pf).forEach((r, i) => { r.pfRank = i + 1; });
   const seedOf = id => rec.get(id).seed;
@@ -94,6 +113,7 @@ export function loadLeague(root, slug, { heroId, regWeeks } = {}) {
     slug, data, heroId, isHero: id => id === heroId, regWeeks, cur, openWeek, teams, name, pts, lineupOf, starters, bench, projected,
     gamesPlayed, rec, regGames, standings, seedOf, winnerOf, regMeeting, recordThrough, recStr, updated,
     regSeasonDone: openWeek > regWeeks,
+    lastWeek, nick: nick ?? null, rename: heroRenamer(nick), crest: !nick,
   };
 }
 
@@ -117,14 +137,14 @@ export const BOATER_FACTS = [
 export const boaterFacts = (seed, n = 3) => Array.from({ length: n }, (_, i) => BOATER_FACTS[(seed * n + i) % BOATER_FACTS.length]);
 
 // ---------- HTML pieces ----------
-const SLOT = { 0: 'QB', 2: 'RB', 4: 'WR', 6: 'TE', 16: 'D/ST', 17: 'K', 23: 'FLEX' };
+const SLOT = SLOT_NAMES;
 
 export function ui(model, base) {
   const { teams, name, isHero, starters, bench } = model;
   const logo = id => {
     const t = teams.get(id);
-    return isHero(id) ? `<span class="logo logo-crest" role="img" aria-label="Showboaters logo"></span>`
-      : t.logo ? `<img class="logo" src="${esc(t.logo.replace(/^http:/, 'https:'))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo logo-fallback',textContent:'${esc(t.abbrev.slice(0, 4)).replace(/\\/g, '')}'}))">`
+    return isHero(id) && model.crest ? `<span class="logo logo-crest" role="img" aria-label="Showboaters logo"></span>`
+      : t.logo ? `<img class="logo" src="${esc(t.logo.replace(/^http:/, 'https:'))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-a="${esc(t.abbrev.slice(0, 4))}" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'logo logo-fallback',textContent:this.dataset.a}))">`
       : `<span class="logo logo-fallback">${esc(t.abbrev.slice(0, 4))}</span>`;
   };
   // One team line: seed, logo, name, score.
@@ -177,10 +197,10 @@ export function ui(model, base) {
 }
 
 // The Showboaters' own panel, used on both league pages.
-export function boatersBlock({ base, kicker, headline, blurb, chips, tiles, path, odds, oddsTitle = 'Title odds', oddsNote, facts }) {
+export function boatersBlock({ base, crest, kicker, headline, blurb, chips, tiles, path, odds, oddsTitle = 'Title odds', oddsNote, facts }) {
   return `<section id="boaters" class="boaters">
   <div class="boaters-top">
-    <div class="crest-wrap"><img class="crest" src="${base}assets/showboaters.jpg" alt="Showboaters logo" width="604" height="536"></div>
+    ${crest ?? `<div class="crest-wrap"><img class="crest" src="${base}assets/showboaters.jpg" alt="Showboaters logo" width="604" height="536"></div>`}
     <div>
       <div class="kicker">${esc(kicker)}</div>
       <h2>${esc(headline)}</h2>
@@ -421,8 +441,10 @@ footer .hash{opacity:.35;margin-bottom:22px}
 @media(max-width:640px){.boaters-top,.welcome{flex-direction:column;text-align:center}.boaters-record{justify-content:center}.boaters{padding:20px 14px}.lineups{grid-template-columns:1fr}.grid,.cards{grid-template-columns:1fr}.crest{width:150px}.welcome p{margin-inline:auto}}
 `;
 
-export function shell({ base, path, title, description, ogImage, kicker, h1, flag, lede, updated, nav, body, extraCss = '', extraBody = '' }) {
+// rename: on a guest league's pages, retells the commentary about that league's own team.
+export function shell({ base, path, title, description, ogImage, kicker, h1, flag, lede, updated, nav, body, extraCss = '', extraBody = '', rename = s => s }) {
   const url = `${SITE}/${path}`;
+  description = rename(description); flag = rename(flag); lede = rename(lede); body = rename(body);
   // A plain file name is one of the standard images in assets/; a path is a result card.
   const image = ogImage.includes('/') ? `${SITE}/${ogImage}` : `${SITE}/assets/${ogImage}`;
   return `<!doctype html>
@@ -471,7 +493,7 @@ ${nav?.length ? `<nav><div class="wrap">${nav.map(n => `<a href="${n.href}"${n.h
 <main class="wrap">
 ${body}
 </main>
-<footer><div class="wrap"><div class="hash"></div>Scores and rosters from ESPN Fantasy Football. Brackets and write-ups by this site.<br>Boaters coverage is proudly and entirely biased. Title odds, boosted projections and Boaters facts are jokes, not information.</div></footer>
+<footer><div class="wrap"><div class="hash"></div>Scores and rosters from ESPN Fantasy Football. Brackets and write-ups by this site.<br>${rename('Boaters coverage is proudly and entirely biased. Title odds, boosted projections and Boaters facts are jokes, not information.')}</div></footer>
 ${extraBody}
 </body>
 </html>

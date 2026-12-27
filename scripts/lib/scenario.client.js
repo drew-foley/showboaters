@@ -41,7 +41,8 @@
     st.forEach(function (r, i) { if (teams[r.id].hero) heroSeed = i + 1; });
     var msg = changed ? changed + (changed === 1 ? ' result' : ' results') + ' changed from real life. ' : open ? '' : 'These are the real results. ';
     if (open) msg += open + (open === 1 ? ' game' : ' games') + ' not picked yet. ';
-    msg += heroSeed === 1 ? 'The Boaters are the 1 seed. The machine is working correctly.' : heroSeed <= d.tags[0][0] ? 'The Boaters are the ' + heroSeed + ' seed, which the machine considers a rounding error.' : 'The machine has the Boaters at ' + heroSeed + '. The machine has been reported to its manufacturer.';
+    var nick = d.nick || 'Boaters';
+    msg += heroSeed === 1 ? 'The ' + nick + ' are the 1 seed. The machine is working correctly.' : heroSeed <= d.tags[0][0] ? 'The ' + nick + ' are the ' + heroSeed + ' seed, which the machine considers a rounding error.' : 'The machine has the ' + nick + ' at ' + heroSeed + '. The machine has been reported to its manufacturer.';
     noteEl.textContent = msg;
     Array.prototype.forEach.call(gamesEl.querySelectorAll('button[data-g]'), function (b) {
       var i = Number(b.getAttribute('data-g')), id = Number(b.getAttribute('data-t'));

@@ -52,7 +52,7 @@ export function oddsPage({ m, ctx, u, subShell, book }) {
   const upsetRows = upsets.slice(0, 8).map(x => `<tr class="${isHero(x.w) ? 'me' : ''}"><td>${x.g.week}</td><td><span class="team">${u.logo(x.w)}${esc(name(x.w))}</span></td><td>${ml(x.price)}</td><td>${esc(name(x.l))} <span class="st meh">−${half(x.spread)}</span></td><td class="num">${fmt(Math.max(x.g.aPts, x.g.bPts))}–${fmt(Math.min(x.g.aPts, x.g.bPts))}</td></tr>`).join('');
 
   const live = thisGames.some(g => book.line(g)?.phase === 'live');
-  const week = thisGames[0]?.week ?? Math.min(openWeek, 17);
+  const week = thisGames[0]?.week ?? Math.min(openWeek, m.lastWeek);
   const warn = `<div class="warnbox"><b>Read this before you trust a number.</b> A fantasy line can be moved by the people in the game. Until a player's NFL game kicks off, his manager can swap him out, bench him, or leave an injured player in the lineup on purpose. The book prices the lineup exactly as it is set and has no idea what a manager is planning. So an opening line can be bent by a lineup that is not final, and a live line can jump the moment someone makes a change. The kickoff line is the only one that never moves: it is locked at the week's first NFL kickoff and shows what the book thought before anyone could react to a game. Every lineup change after that is listed under the game it affects.</div>`;
 
   return subShell('odds', {

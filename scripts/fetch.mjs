@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SITE = 'https://showboaters.com';
+// Where the last published copy of the site's data is read from (SITE_URL is for testing).
+const SITE = process.env.SITE_URL || 'https://showboaters.com';
 
 // League ids come from .env on this PC, or from environment variables when run by GitHub.
 const LEAGUES = [
@@ -40,13 +41,15 @@ const headers = { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json' };
 const cookie = env.ESPN_S2 && env.ESPN_SWID ? `espn_s2=${env.ESPN_S2}; SWID=${env.ESPN_SWID}` : null;
 let useCookie = false;
 
-async function get(url, filter) {
+// cookieOk: false for guest leagues, which are only ever read the way the public sees them.
+async function ask(url, filter, cookieOk = true) {
   const h = { ...headers };
   if (filter) h['x-fantasy-filter'] = JSON.stringify(filter);
-  if (useCookie) h.Cookie = cookie;
+  if (useCookie && cookieOk) h.Cookie = cookie;
   const res = await fetch(url, { headers: h });
   if (res.status === 401 || res.status === 403) {
-    if (cookie && !useCookie) { useCookie = true; return get(url, filter); }
+    if (!cookieOk) throw new Error('ESPN says this league is not viewable to the public');
+    if (cookie && !useCookie) { useCookie = true; return ask(url, filter); }
     throw new Error(cookie
       ? `ESPN refused the login cookies (HTTP ${res.status}). They have probably expired: copy fresh espn_s2 and SWID values into .env.`
       : `ESPN says a league is private (HTTP ${res.status}). Make it viewable to the public again, or provide ESPN_S2 and ESPN_SWID cookies.`);
@@ -61,7 +64,7 @@ const LAST_WEEK = 17;
 // ---------- NFL schedule and game status ----------
 const nfl = { teams: {}, games: {}, status: {} };
 try {
-  const pro = await get(`${host}/seasons/${season}?view=proTeamSchedules_wl`);
+  const pro = await ask(`${host}/seasons/${season}?view=proTeamSchedules_wl`);
   for (const t of pro.settings.proTeams) {
     nfl.teams[t.id] = { abbrev: t.abbrev, name: `${t.location ?? ''} ${t.name ?? ''}`.trim(), bye: t.byeWeek };
     for (const [w, list] of Object.entries(t.proGamesByScoringPeriod ?? {})) {
@@ -110,22 +113,38 @@ function statLine(s) {
 // Player id -> name, for roster moves.
 const names = new Map();
 try {
-  const players = await get(`${host}/seasons/${season}/players?view=players_wl&scoringPeriodId=0`, { filterActive: { value: true } });
+  const players = await ask(`${host}/seasons/${season}/players?view=players_wl&scoringPeriodId=0`, { filterActive: { value: true } });
   for (const p of players) names.set(p.id, p.fullName);
 } catch (e) { console.warn('Could not load player names: ' + e.message); }
 
-// Players who need a card: everyone on a roster in the last two weeks. id -> last news time.
-const rostered = new Map();
+// Bump when the shape of a league file changes, so saved copies of guest leagues are not reused.
+const DATA_V = 1;
+const today = new Date().toISOString().slice(0, 10);
 
-async function fetchLeague({ slug, idVar }) {
-  const base = `${host}/seasons/${season}/segments/0/leagues/${env[idVar]}`;
+// Reads one league. guest: a league signed up by someone else (content/guests.json): read
+// without login cookies, checked for a format this site can show, and filled in from prev
+// (the copy already on the site) for weeks that are long finished.
+// Returns the league file, its address, and the players who need a card (everyone on a
+// roster in the last two weeks: id -> last news time).
+async function fetchLeague({ slug, id, guest = false, prev = null }) {
+  const get = (url, filter) => ask(url, filter, !guest);
+  const base = `${host}/seasons/${season}/segments/0/leagues/${id}`;
   const league = await get(`${base}?${views('mSettings', 'mTeam', 'mStatus', 'mMatchupScore', 'mStandings', 'mDraftDetail')}`);
+  if (guest) {
+    if (league.settings?.scoringSettings?.scoringType !== 'H2H_POINTS') throw new Error('Only head-to-head points leagues are supported');
+    if (Object.values(league.settings?.scheduleSettings?.matchupPeriods ?? {}).some(p => p.length !== 1)) throw new Error('Leagues with two-week matchups are not supported yet');
+  }
   const current = league.scoringPeriodId;
-  const lastFetched = Math.min(current, LAST_WEEK);
+  const lastWeek = guest ? Math.min(18, Math.max(1, ...league.schedule.map(m => m.matchupPeriodId))) : LAST_WEEK;
+  const lastFetched = Math.min(current, lastWeek);
+  const rostered = new Map();
+  const saved = prev && prev.v === DATA_V && prev.season === league.seasonId && !prev.error ? prev : null;
+  const settled = w => (saved && w < lastFetched - 1 && saved.weeks?.[w] ? saved : null);
 
   // One entry per team per week: points, plus the lineup that produced them.
   const weeks = {};
   for (let w = 1; w <= lastFetched; w++) {
+    if (settled(w)) { weeks[w] = saved.weeks[w]; continue; }
     const d = await get(`${base}?${views('mMatchup', 'mMatchupScore')}&scoringPeriodId=${w}`);
     const out = {};
     for (const m of d.schedule) {
@@ -162,6 +181,7 @@ async function fetchLeague({ slug, idVar }) {
 
   const transactions = [];
   for (let w = 1; w <= lastFetched; w++) {
+    if (settled(w)) { transactions.push(...(saved.transactions ?? []).filter(t => t.week === w)); continue; }
     try {
       const d = await get(`${base}?view=mTransactions2&scoringPeriodId=${w}`);
       for (const t of d.transactions ?? []) {
@@ -182,7 +202,9 @@ async function fetchLeague({ slug, idVar }) {
   // The draft, with what each pick went on to score in this league's scoring.
   const picks = league.draftDetail?.picks ?? [];
   const drafted = new Map();
-  for (let i = 0; i < picks.length; i += 50) {
+  // A guest league's draft numbers are refreshed once a day.
+  const draftSaved = saved?.draftDay === today && saved.draft?.length === picks.length ? saved.draft : null;
+  for (let i = 0; i < picks.length && !draftSaved; i += 50) {
     try {
       const d = await get(`${base}?view=kona_player_info`, {
         players: { filterIds: { value: picks.slice(i, i + 50).map(p => p.playerId) }, filterStatsForTopScoringPeriodIds: { value: 1, additionalValue: [`00${season}`] } },
@@ -194,7 +216,7 @@ async function fetchLeague({ slug, idVar }) {
       }
     } catch (e) { console.warn(`${slug}: could not load draft results: ${e.message}`); }
   }
-  const draft = picks.map(p => {
+  const draft = draftSaved ?? picks.map(p => {
     const c = drafted.get(p.playerId) ?? {};
     return { round: p.roundId, pick: p.overallPickNumber, teamId: p.teamId, id: p.playerId, name: c.name ?? names.get(p.playerId) ?? `Player ${p.playerId}`, pos: c.pos ?? null, pts: c.pts ?? 0, rank: c.rank ?? null, keeper: !!p.keeper };
   });
@@ -217,6 +239,7 @@ async function fetchLeague({ slug, idVar }) {
 
   const sched = league.settings.scheduleSettings;
   const out = {
+    v: DATA_V,
     fetchedAt: new Date().toISOString(),
     currentWeekComplete,
     name: league.settings.name,
@@ -227,6 +250,9 @@ async function fetchLeague({ slug, idVar }) {
     // How many of each lineup slot a team starts (slot id -> count).
     slots: Object.fromEntries(Object.entries(league.settings.rosterSettings?.lineupSlotCounts ?? {}).filter(([k, n]) => n > 0 && k !== '20' && k !== '21')),
     keepers: league.settings.draftSettings?.keeperCount ?? 0,
+    lastWeek,
+    draftType: league.settings.draftSettings?.type ?? null,
+    draftDay: today,
     teams: league.teams.map(t => ({
       id: t.id,
       name: (t.name ?? '').trim(),
@@ -247,22 +273,19 @@ async function fetchLeague({ slug, idVar }) {
     draft,
     rosters,
   };
-  mkdirSync(join(root, 'data'), { recursive: true });
-  writeFileSync(join(root, 'data', `${slug}.json`), JSON.stringify(out));
-  console.log(`${useCookie ? 'Used login cookies. ' : ''}Saved data/${slug}.json: ${out.name}, week ${current}${currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${transactions.length} roster moves, ${draft.length} draft picks`);
-  return base;
+  return { out, base, rostered };
 }
 
-let anyBase = null;
-for (const l of LEAGUES) anyBase = await fetchLeague(l);
-writeFileSync(join(root, 'data', 'nfl.json'), JSON.stringify(nfl));
-
 // ---------- Player cards ----------
+// A card for each of the given players, scored the way the league at `base` scores.
+// cached: cards from the last update, for the news (see below).
+async function playerCards(base, rostered, cached, cookieOk = true) {
+const get = (url, filter) => ask(url, filter, cookieOk);
 const players = {};
 const ids = [...rostered.keys()];
 for (let i = 0; i < ids.length; i += 40) {
   try {
-    const d = await get(`${anyBase}?view=kona_player_info`, {
+    const d = await get(`${base}?view=kona_player_info`, {
       players: { filterIds: { value: ids.slice(i, i + 40) }, filterStatsForTopScoringPeriodIds: { value: 18, additionalValue: [`00${season}`, `10${season}`] } },
     });
     for (const e of d.players ?? []) {
@@ -288,14 +311,8 @@ for (let i = 0; i < ids.length; i += 40) {
   } catch (e) { console.warn('Could not load player cards: ' + e.message); }
 }
 
-// News. The copy of players.json already on the site is the cache: a player's news is only
+// News. The copy of the cards already on the site is the cache: a player's news is only
 // fetched again when ESPN reports a newer item for them.
-let cached = {};
-try {
-  const res = await fetch(`${SITE}/data/players.json`);
-  if (res.ok) cached = (await res.json()).players ?? {};
-} catch { /* first run, or the site is unreachable: fetch everything */ }
-
 const needNews = [];
 for (const [id, p] of Object.entries(players)) {
   if (!p.newsAt || Number(id) < 0) continue;
@@ -316,9 +333,48 @@ async function loadNews(id) {
   } catch { /* leave this player's news empty */ }
 }
 for (let i = 0; i < needNews.length; i += 6) await Promise.all(needNews.slice(i, i + 6).map(loadNews));
+return { players, refreshed: needNews.length };
+}
+const published = async path => { try { const res = await fetch(`${SITE}/${path}`); return res.ok ? await res.json() : null; } catch { return null; } };
 
-writeFileSync(join(root, 'data', 'players.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), players }));
-console.log(`Saved data/players.json: ${Object.keys(players).length} players, news refreshed for ${needNews.length}`);
+// ---------- This site's own leagues ----------
+mkdirSync(join(root, 'data', 'guests'), { recursive: true });
+const rosteredAll = new Map();
+let mainBase = null;
+for (const { slug, idVar } of LEAGUES) {
+  const { out, base, rostered } = await fetchLeague({ slug, id: env[idVar] });
+  writeFileSync(join(root, 'data', `${slug}.json`), JSON.stringify(out));
+  console.log(`${useCookie ? 'Used login cookies. ' : ''}Saved data/${slug}.json: ${out.name}, week ${out.currentWeek}${out.currentWeekComplete ? ' (complete)' : ''}, ${out.teams.length} teams, ${out.transactions.length} roster moves, ${out.draft.length} draft picks`);
+  for (const [k, v] of rostered) rosteredAll.set(k, v);
+  mainBase = base;
+}
+{
+  const { players, refreshed } = await playerCards(mainBase, rosteredAll, (await published('data/players.json'))?.players ?? {});
+  writeFileSync(join(root, 'data', 'players.json'), JSON.stringify({ fetchedAt: new Date().toISOString(), players }));
+  console.log(`Saved data/players.json: ${Object.keys(players).length} players, news refreshed for ${refreshed}`);
+}
+
+// ---------- Guest leagues ----------
+// Leagues other people signed up and this site's owner approved (content/guests.json).
+// Each gets its own file, player cards included. If ESPN can't be read, the copy already
+// on the site is kept, so one bad league or a slow night at ESPN doesn't take pages down.
+const guestsFile = join(root, 'content', 'guests.json');
+const guests = existsSync(guestsFile) ? JSON.parse(readFileSync(guestsFile, 'utf8')) : [];
+for (const g of guests) {
+  const file = join(root, 'data', 'guests', `${g.id}.json`);
+  const prev = await published(`data/guests/${g.id}.json`);
+  try {
+    const { out, base, rostered } = await fetchLeague({ slug: `guest ${g.id}`, id: g.id, guest: true, prev });
+    const { players, refreshed } = await playerCards(base, rostered, prev?.cards ?? {}, false);
+    out.cards = players;
+    writeFileSync(file, JSON.stringify(out));
+    console.log(`Saved guest league ${g.id}: ${out.name}, week ${out.currentWeek}, ${out.teams.length} teams, news refreshed for ${refreshed}`);
+  } catch (e) {
+    console.warn(`Guest league ${g.id} could not be read: ${e.message}`);
+    writeFileSync(file, JSON.stringify(prev && !prev.error ? { ...prev, stale: e.message } : { error: e.message }));
+  }
+}
+writeFileSync(join(root, 'data', 'nfl.json'), JSON.stringify(nfl));
 
 // Betting lines. The book has to remember the line it posted at kickoff, and the copy of
 // lines.json already on the site is that memory. If the site can't be reached, any copy

@@ -79,7 +79,10 @@ const EXTRA_CSS = ODDS_CSS + `
 export function createExtras(m, ctx) {
   const { name, isHero, heroId: HERO, openWeek, data } = m;
   const { league, leaguePath, nfl, stories } = ctx;
-  const u = ui(m, '../');
+  // up: the way from the league's page to the top of the site. subs: the sub-pages this league has.
+  const up = ctx.up ?? '../';
+  const subs = SUBS.filter(([p]) => !ctx.subs || ctx.subs.includes(p));
+  const u = ui(m, up);
   const season = data.season;
   const key = `${m.slug}-${season}`;
   const cards = reportCards(m);
@@ -215,7 +218,7 @@ export function createExtras(m, ctx) {
     },
   };
   function presserSection() {
-    const week = Math.min(openWeek - 1, 17);
+    const week = Math.min(openWeek - 1, m.lastWeek);
     if (week < 1) return '';
     const hw = stories?.[m.slug]?.[String(season)]?.weeks?.[String(week)]?.presser;
     const g = ctx.games.find(x => x.week === week && x.status === 'final' && (isHero(x.aTeam) || isHero(x.bTeam)));
@@ -246,7 +249,7 @@ export function createExtras(m, ctx) {
   const hubSection = () => `<section id="more">
   <h2>More from the <em>press box</em></h2>
   <p class="sub">The deeper cuts.</p>
-  <div class="hub">${SUBS.map(([path, label, blurb]) => `<a href="${path}/"><b>${esc(label)}</b><span>${esc(blurb)}</span></a>`).join('')}</div>
+  <div class="hub">${subs.map(([path, label, blurb]) => `<a href="${path}/"><b>${esc(label)}</b><span>${esc(blurb)}</span></a>`).join('')}</div>
 </section>`;
 
   // ---------- Home page scoreboard ----------
@@ -258,26 +261,20 @@ export function createExtras(m, ctx) {
   // ---------- Sub-pages ----------
   function subShell(path, { title, h1, flag, lede, description, body, sections = [], extraCss = '', extraBody = '' }) {
     return shell({
-      base: '../../', path: `${leaguePath}${path}/`, title: `${title} · ${league} · Showboaters`, description, ogImage: ctx.ogImage,
+      base: `${up}../`, rename: m.rename, path: `${leaguePath}${path}/`, title: `${title} · ${league} · Showboaters`, description, ogImage: ctx.ogImage,
       kicker: league, h1, flag, lede, updated: m.updated,
       nav: [
         { href: '../', label: `← ${league}`, home: true },
         ...sections.map(([id, label]) => ({ href: `#${id}`, label })),
-        ...SUBS.filter(([p]) => p !== path).map(([p, label]) => ({ href: `../${p}/`, label, home: true })),
-        { href: '../../', label: 'Showboaters home', home: true },
+        ...subs.filter(([p]) => p !== path).map(([p, label]) => ({ href: `../${p}/`, label, home: true })),
+        { href: `${up}../`, label: 'Showboaters home', home: true },
       ],
       body, extraCss: EXTRA_CSS + extraCss, extraBody,
     });
   }
-  const tools = { m, ctx, u: ui(m, '../../'), cards, power, draft, subShell, key, hash, book };
-  const pages = () => ({
-    trophies: trophyPage(tools),
-    'report-cards': reportPage(tools),
-    draft: draftPage(tools),
-    rivalries: rivalryPage(tools),
-    scenarios: scenarioPage(tools),
-    odds: oddsPage(tools),
-  });
+  const tools = { m, ctx, u: ui(m, `${up}../`), cards, power, draft, subShell, key, hash, book };
+  const makers = { trophies: trophyPage, 'report-cards': reportPage, draft: draftPage, rivalries: rivalryPage, scenarios: scenarioPage, odds: oddsPage };
+  const pages = () => Object.fromEntries(subs.filter(([p]) => makers[p]).map(([p]) => [p, makers[p](tools)]));
 
   const oddsBlock = g => book.block(g);
   return { prob, probRow, oddsBlock, book, powerSection, presserSection, hubSection, ticker, pages, css: EXTRA_CSS, cards, draft, power };
@@ -286,7 +283,8 @@ export function createExtras(m, ctx) {
 // A page for one finished game, made to be texted: its link preview is the result card.
 export function resultPage(m, ctx, g, { headline, text, image }) {
   const { name, isHero } = m;
-  const u = ui(m, '../../../');
+  const top = `${ctx.up ?? '../'}../../`;
+  const u = ui(m, top);
   const aWon = g.winner === g.aTeam;
   const [w, l, wp, lp] = aWon ? [g.aTeam, g.bTeam, g.aPts, g.bPts] : [g.bTeam, g.aTeam, g.bPts, g.aPts];
   const line = `${name(w)} ${fmt(wp)}, ${name(l)} ${fmt(lp)}`;
@@ -306,9 +304,9 @@ export function resultPage(m, ctx, g, { headline, text, image }) {
   </article>
 </section>`;
   return shell({
-    base: '../../../', path: `${ctx.leaguePath}results/${g.id}/`, title, description: `${headline.replace(/&amp;/g, '&').replace(/&#39;/g, "'")}. ${plain}`.slice(0, 190),
+    base: top, rename: m.rename, path: `${ctx.leaguePath}results/${g.id}/`, title, description: `${headline.replace(/&amp;/g, '&').replace(/&#39;/g, "'")}. ${plain}`.slice(0, 190),
     ogImage: image, kicker: `${ctx.league} · week ${g.week}`, h1: 'Final score', flag: g.label,
-    nav: [{ href: '../../', label: `← ${ctx.league}`, home: true }, { href: '../../../', label: 'Showboaters home', home: true }],
+    nav: [{ href: '../../', label: `← ${ctx.league}`, home: true }, { href: top, label: 'Showboaters home', home: true }],
     body,
     extraBody: `<script>document.getElementById('share').addEventListener('click',async function(){var d={title:${JSON.stringify(title).replace(/</g, '\\u003c')},url:${JSON.stringify(url)}};try{if(navigator.share){await navigator.share(d)}else{await navigator.clipboard.writeText(d.url);this.textContent='Link copied'}}catch(e){}});</script>`,
   });

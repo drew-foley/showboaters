@@ -2,7 +2,8 @@
 // probability, draft value and keeper costs. Everything here is worked out from the
 // league model (see core.mjs) and has no opinions; the pages add those.
 
-const POS_SLOT = { 1: 0, 2: 2, 3: 4, 4: 6, 5: 17, 16: 16 }; // player position -> its own lineup slot
+// Which player positions each lineup slot accepts (ESPN's ids).
+const ELIGIBLE = { 0: [1], 1: [1], 2: [2], 3: [2, 3], 4: [3], 5: [3, 4], 6: [4], 7: [1, 2, 3, 4], 8: [9], 9: [10], 10: [11], 11: [9, 10], 12: [12], 13: [13], 14: [12, 13], 15: [9, 10, 11, 12, 13], 16: [16], 17: [5], 18: [7], 19: [14], 23: [2, 3, 4] };
 const FLEX = 23, FLEX_POS = new Set([2, 3, 4]);
 const DEFAULT_SLOTS = { 0: 1, 2: 2, 4: 2, 6: 1, 16: 1, 23: 2 };
 
@@ -12,18 +13,14 @@ export function bestLineup(lineup, slots = DEFAULT_SLOTS) {
   const pool = lineup.filter(p => p.slot !== 21).sort((a, b) => b.pts - a.pts);
   const taken = new Set();
   const chosen = [];
-  for (const [slot, count] of Object.entries(slots)) {
-    if (Number(slot) === FLEX) continue;
+  // Fill the pickiest slots first (a quarterback slot before a flex before a superflex).
+  const order = Object.entries(slots).map(([s, n]) => [Number(s), n]).filter(([s]) => ELIGIBLE[s]).sort((a, b) => ELIGIBLE[a[0]].length - ELIGIBLE[b[0]].length);
+  for (const [slot, count] of order) {
     let left = count;
     for (const p of pool) {
       if (!left) break;
-      if (POS_SLOT[p.pos] === Number(slot) && !taken.has(p.id)) { taken.add(p.id); chosen.push(p); left--; }
+      if (ELIGIBLE[slot].includes(p.pos) && !taken.has(p.id)) { taken.add(p.id); chosen.push(p); left--; }
     }
-  }
-  let flex = slots[FLEX] ?? 0;
-  for (const p of pool) {
-    if (!flex) break;
-    if (FLEX_POS.has(p.pos) && !taken.has(p.id)) { taken.add(p.id); chosen.push(p); flex--; }
   }
   return { pts: chosen.reduce((s, p) => s + p.pts, 0), ids: taken, players: chosen };
 }
@@ -33,7 +30,7 @@ export function bestLineup(lineup, slots = DEFAULT_SLOTS) {
 export function reportCards(m) {
   const { data, openWeek, lineupOf } = m;
   const slots = data.slots && Object.keys(data.slots).length ? data.slots : DEFAULT_SLOTS;
-  const lastDone = Math.min(openWeek - 1, 17);
+  const lastDone = Math.min(openWeek - 1, m.lastWeek ?? 17);
   const weeks = {};
   for (let w = 1; w <= lastDone; w++) {
     const list = [];
@@ -48,7 +45,7 @@ export function reportCards(m) {
         // lineup, against the weakest starter he could have replaced.
         let swap = null;
         for (const b of lineup.filter(p => p.slot === 20 && best.ids.has(p.id))) {
-          const outs = starters.filter(s => !best.ids.has(s.id) && (s.pos === b.pos || (FLEX_POS.has(s.pos) && FLEX_POS.has(b.pos))));
+          const outs = starters.filter(s => !best.ids.has(s.id) && (s.pos === b.pos || ELIGIBLE[s.slot]?.includes(b.pos) || (slots[FLEX] > 0 && FLEX_POS.has(s.pos) && FLEX_POS.has(b.pos))));
           const out = outs.sort((x, y) => x.pts - y.pts)[0];
           if (out && (!swap || b.pts - out.pts > swap.gain)) swap = { in: b.name, inPts: b.pts, out: out.name, outPts: out.pts, gain: b.pts - out.pts };
         }
@@ -86,7 +83,7 @@ export function grade(eff) {
 // for the latest week, plus every team's rank history.
 export function powerRankings(m) {
   const { data, openWeek, pts, regGames, regWeeks } = m;
-  const lastDone = Math.min(openWeek - 1, 17);
+  const lastDone = Math.min(openWeek - 1, m.lastWeek ?? 17);
   const ids = data.teams.map(t => t.id);
   const history = new Map(ids.map(id => [id, []]));
   let latest = [];
@@ -170,7 +167,8 @@ const USED = { 1: 14, 2: 34, 3: 34, 4: 14, 5: 12, 16: 14 };
 export function draftReport(m) {
   const { data } = m;
   const draft = data.draft ?? [];
-  if (!draft.length) return null;
+  // Auction drafts have no pick order to judge value by, so they are not graded.
+  if (!draft.length || data.draftType === 'AUCTION') return null;
   const teamsN = data.teams.length || 12;
   // Everyone we have season totals for: drafted players and anyone on a roster today.
   const known = new Map();
@@ -179,7 +177,7 @@ export function draftReport(m) {
   const repl = {};
   for (const pos of Object.keys(USED)) {
     const list = [...known.values()].filter(p => p.pos === Number(pos)).sort((a, b) => b.pts - a.pts);
-    repl[pos] = list[Math.min(USED[pos], list.length) - 1]?.pts ?? 0;
+    repl[pos] = list[Math.min(Math.max(1, Math.round(USED[pos] * teamsN / 12)), list.length) - 1]?.pts ?? 0;
   }
   const value = p => Math.max(0, (p.pts ?? 0) - (repl[p.pos] ?? 0));
 

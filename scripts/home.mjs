@@ -1,7 +1,7 @@
 // Home page: the front door to both leagues.
 import { shell, boaterFacts, esc, fmt } from './lib/core.mjs';
 
-export function buildHome(leagues, base) {
+export function buildHome(leagues, base, { guests = [] } = {}) {
   const wins = leagues.reduce((s, l) => s + l.wins, 0), losses = leagues.reduce((s, l) => s + l.losses, 0);
   const points = leagues.reduce((s, l) => s + l.points, 0);
   const tiles = [
@@ -88,6 +88,15 @@ ${scoreboard}
   <div class="panel"><ul class="bfacts">${boaterFacts(leagues.length + new Date().getUTCDate() % 7, 5).map(f => `<li>${esc(f)}</li>`).join('')}</ul></div>
 </section>
 
+<section id="guests">
+  <h2>Got your own <em>league?</em></h2>
+  <p class="sub">If you run an ESPN fantasy football league, your team can get the Showboaters treatment on a page of its own. It will not be as good as the Showboaters, but that was never on the table.</p>
+  <div class="panel" style="max-width:820px">
+    ${guests.length ? `<p style="margin:0 0 8px;color:var(--muted);font-size:13px">Guest leagues hosted here</p><ul class="bfacts" style="margin-bottom:14px">${guests.map(g => `<li><a class="more" href="${base}${g.href}">${esc(g.name)}</a> <span style="color:var(--muted)">· starring ${esc(g.hero)}</span></li>`).join('')}</ul>` : ''}
+    <a class="more" href="${base}a/">Sign up your league →</a>
+  </div>
+</section>
+
 <section id="rules">
   <h2>House <em>rules</em></h2>
   <div class="rules">
@@ -103,7 +112,7 @@ ${scoreboard}
     ogImage: 'og-home.png',
     kicker: 'Welcome to', h1: 'The Showboaters Site of Excellence', flag: 'Two leagues · one dynasty',
     lede: 'The official and impartial* home of the greatest franchise in fantasy football. <span style="opacity:.8">*Not impartial.</span>',
-    nav: [...leagues.map(l => ({ href: `${base}${l.href}`, label: l.name, home: true })), ...(scoreboard ? [{ href: '#scores', label: boards.some(l => l.live) ? 'Live now' : 'This week' }] : []), { href: '#franchise', label: 'By the numbers' }, { href: '#pressbox', label: 'Press box' }, { href: '#rules', label: 'House rules' }],
+    nav: [...leagues.map(l => ({ href: `${base}${l.href}`, label: l.name, home: true })), ...(scoreboard ? [{ href: '#scores', label: boards.some(l => l.live) ? 'Live now' : 'This week' }] : []), { href: '#franchise', label: 'By the numbers' }, { href: '#pressbox', label: 'Press box' }, { href: '#guests', label: 'Your league' }, { href: '#rules', label: 'House rules' }],
     body, extraCss: css,
   });
 }

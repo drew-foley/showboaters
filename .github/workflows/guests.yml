@@ -1,0 +1,55 @@
+name: Approve a guest league
+
+# Adds a league someone signed up at showboaters.com/a/ to the site, or takes one down.
+# Run it by hand: Actions > Approve a guest league > Run workflow, and paste the request
+# code from the sign-up link (it starts with SB1.). Only people with write access to this
+# repository can run it, which is what makes it an approval.
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: 'Request code (SB1.…) to add, or a league number to remove'
+        required: true
+        type: string
+      action:
+        description: 'Add this league, or remove it'
+        required: true
+        type: choice
+        options: [add, remove]
+        default: add
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: guests
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the league with ESPN and update the list
+        run: node scripts/guests.mjs "$ACTION" "$REQUEST" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          ACTION: ${{ inputs.action }}
+          REQUEST: ${{ inputs.request }}
+          ESPN_SEASON: ${{ vars.ESPN_SEASON || '2026' }}
+      - name: Save the list
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add content/guests.json
+          if git diff --cached --quiet; then echo "Nothing changed."; exit 0; fi
+          git commit -m "Guest leagues: $ACTION one league"
+          git push
+        env:
+          ACTION: ${{ inputs.action }}
+      - name: Rebuild the site
+        run: gh workflow run update.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

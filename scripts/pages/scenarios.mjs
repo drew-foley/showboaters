@@ -20,7 +20,7 @@ export function scenarioPage({ m, ctx, subShell }) {
   const left = games.filter(g => !g[3]).length;
   const json = JSON.stringify({
     teams: data.teams.map(t => ({ id: t.id, name: t.name, hero: isHero(t.id), pf: Math.round(rec.get(t.id).pf * 10) / 10 })),
-    games, tags: sc.tags, pairs: sc.pairs, cuts: sc.cuts,
+    games, tags: sc.tags, pairs: sc.pairs, cuts: sc.cuts, nick: m.nick ?? 'Boaters',
   }).replace(/</g, '\\u003c');
   const css = `
 .sc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
