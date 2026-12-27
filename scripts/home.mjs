@@ -30,7 +30,7 @@ export function buildHome(leagues, base) {
     const side = (nm, pts, hero, won) => `<span class="sb-t ${hero ? 'me' : ''} ${won ? 'up' : ''}"><span>${esc(nm)}</span><b>${played ? fmt(pts) : ''}</b></span>`;
     // The Boaters' chances are quoted the way the Boaters would quote them.
     const hero = g.heroA || g.heroB;
-    const odds = g.aProb == null ? '' : hero ? 'Boaters to win: 99.2%, by our count' : `${g.line ? `${esc(g.line)} · ` : ''}${esc(g.aProb >= 0.5 ? g.a : g.b)} ${pct(Math.max(g.aProb, 1 - g.aProb))} to win`;
+    const odds = g.aProb == null ? '' : hero ? 'Boaters to win: 99.2%, by our count' : (fav => (g.line && g.line.startsWith(fav) ? `${esc(g.line)} · ${pct(Math.max(g.aProb, 1 - g.aProb))} to win` : `${g.line ? `${esc(g.line)} · ` : ''}${esc(fav)} ${pct(Math.max(g.aProb, 1 - g.aProb))} to win`))(g.aProb >= 0.5 ? g.a : g.b);
     return `<a class="sb-g ${hero ? 'hero' : ''}" href="${base}${g.href}">
       <span class="sb-h"><span>${esc(g.label)}</span>${g.status === 'live' ? '<span class="chip chip-live">Live</span>' : g.status === 'final' ? '<span class="chip chip-final">Final</span>' : '<span class="chip">Up next</span>'}</span>
       ${side(g.a, g.aPts, g.heroA, lead === 'a')}${side(g.b, g.bPts, g.heroB, lead === 'b')}
